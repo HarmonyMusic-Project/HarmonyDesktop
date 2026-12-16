@@ -183,7 +183,8 @@ async function handle(request: Request): Promise<Response> {
 		if (!upstream.ok) return new Response(upstream.body, { status: upstream.status });
 	}
 
-	const headers = new Headers({ 'accept-ranges': 'bytes' });
+	// The page may read the audio it plays, which its sound wave does.
+	const headers = new Headers({ 'accept-ranges': 'bytes', 'access-control-allow-origin': '*' });
 	for (const name of ['content-type', 'content-length', 'content-range']) {
 		const value = upstream.headers.get(name);
 		if (value) headers.set(name, value);
@@ -217,7 +218,7 @@ export async function saveSong(url: string, filePath: string) {
 /** Must run before the app is ready. */
 export function registerLocalAudioScheme() {
 	protocol.registerSchemesAsPrivileged([
-		{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }
+		{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }
 	]);
 }
 
