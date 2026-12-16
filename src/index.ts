@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImage, shell } from 'electron';
 import log from 'electron-log';
 import electronUpdater from 'electron-updater';
 import { isServerStreamURL, registerLocalAudioScheme, saveSong, songFileName, useLocalAudio } from './localAudio.js';
@@ -7,6 +7,7 @@ import { ERROR_LOADING } from './pages/error/errorLoading.js';
 import { TITLEBAR } from './pages/partials/titlebar.js';
 import { UPDATER } from './pages/updater/updater.js';
 import { RPC } from './rpc.js';
+import { keepWindowState, loadWindowState } from './windowState.js';
 
 function getAutoUpdater() {
 	try {
@@ -45,6 +46,64 @@ if (!gotTheLock) {
 
 	let mainWindow: BrowserWindow | undefined = undefined;
 	let updaterWindow: BrowserWindow | undefined = undefined;
+	// Kept here, or the icon is garbage collected and disappears from the tray.
+	let tray: Tray | undefined = undefined;
+	// Closing the window only hides it; this says the app is really on its way out.
+	let isQuitting = false;
+
+	/** Brings the window back from the tray, or makes one if there is none. */
+	function showMainWindow() {
+		// While an update installs, its own window is the app.
+		if (updaterWindow) return updaterWindow.focus();
+		if (!mainWindow || mainWindow.isDestroyed()) return createMainWindow();
+		if (mainWindow.isMinimized()) mainWindow.restore();
+		mainWindow.show();
+		mainWindow.focus();
+	}
+
+	/** Asks the page to play, pause or change song; the player there knows what comes next. */
+	function playerCommand(command: 'play-pause' | 'next' | 'previous') {
+		mainWindow?.webContents
+			.executeJavaScript(`window.dispatchEvent(new CustomEvent('harmony-command', { detail: '${command}' }))`, true)
+			.catch((error) => log.warn('Player command failed:', error));
+	}
+
+	function createTray() {
+		try {
+			const size = process.platform === 'darwin' ? 18 : 16;
+			tray = new Tray(WINDOW_ICON.resize({ width: size, height: size }));
+			tray.setToolTip('Harmony');
+			tray.setContextMenu(
+				Menu.buildFromTemplate([
+					{ label: 'Open Harmony', click: showMainWindow },
+					{ type: 'separator' },
+					{ label: 'Play / Pause', click: () => playerCommand('play-pause') },
+					{ label: 'Next', click: () => playerCommand('next') },
+					{ label: 'Previous', click: () => playerCommand('previous') },
+					{ type: 'separator' },
+					{
+						label: 'Reload',
+						click: () => {
+							showMainWindow();
+							mainWindow?.loadURL(IS_DEV ? 'http://localhost:3000' : 'https://harmony.tnfangel.com');
+						}
+					},
+					{ type: 'separator' },
+					{
+						label: 'Restart',
+						click: () => {
+							app.relaunch();
+							app.quit();
+						}
+					},
+					{ label: 'Quit', click: () => app.quit() }
+				])
+			);
+			tray.on('click', showMainWindow);
+		} catch (error) {
+			log.error('Error creating tray icon:', error);
+		}
+	}
 
 	async function downloadSong(url: string) {
 		try {
@@ -90,11 +149,12 @@ if (!gotTheLock) {
 
 	function createMainWindow() {
 		try {
+			const state = loadWindowState();
+			const { maximized, ...bounds } = state;
 			mainWindow = new BrowserWindow({
 				title: 'Harmony Desktop App',
 				icon: WINDOW_ICON,
-				width: 1600,
-				height: 800,
+				...bounds,
 				minWidth: 350,
 				minHeight: 450,
 				frame: false,
@@ -103,7 +163,9 @@ if (!gotTheLock) {
 					webSecurity: !IS_DEV,
 					contextIsolation: true,
 					nodeIntegration: false,
-					preload: path.join(import.meta.dirname, 'preload', 'preload.js')
+					preload: path.join(import.meta.dirname, 'preload', 'preload.js'),
+					// Music keeps playing from the tray, so a hidden window must not be slowed down.
+					backgroundThrottling: false
 				},
 				backgroundColor: '#000000',
 				show: false
@@ -131,6 +193,22 @@ if (!gotTheLock) {
 				}
 			}, 15000);
 
+			const window = mainWindow;
+			keepWindowState(window, state);
+			window.on('close', (event) => {
+				// Without a tray icon there would be no way back, so then closing still quits.
+				if (isQuitting || !tray) return;
+				event.preventDefault();
+				window.hide();
+			});
+			window.on('closed', () => {
+				if (mainWindow === window) mainWindow = undefined;
+			});
+			// Windows shutting down or signing out.
+			window.on('session-end', () => {
+				isQuitting = true;
+			});
+
 			useLocalAudio(mainWindow.webContents.session);
 
 			mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -156,6 +234,8 @@ if (!gotTheLock) {
 			});
 
 			mainWindow.once('ready-to-show', () => {
+				// Before showing, so it doesn't appear small and then jump to full size.
+				if (maximized) mainWindow?.maximize();
 				mainWindow?.show();
 				setTimeout(() => mainWindow?.focus(), 200);
 				if (process.platform !== 'darwin') {
@@ -235,7 +315,6 @@ if (!gotTheLock) {
 	ipcMain.on('close-window', () => {
 		try {
 			mainWindow?.close();
-			mainWindow = undefined;
 		} catch (error) {
 			log.error('Error handling close window:', error);
 		}
@@ -262,6 +341,7 @@ if (!gotTheLock) {
 	});
 
 	app.whenReady().then(async () => {
+		createTray();
 		createMainWindow();
 		if (!autoUpdater) return;
 
@@ -270,9 +350,9 @@ if (!gotTheLock) {
 		autoUpdater.checkForUpdates();
 
 		autoUpdater.on('update-available', () => {
-			mainWindow?.close();
-			mainWindow = undefined;
+			// The updater window comes first, so there is never a moment with no window, which would quit.
 			createUpdaterWindow();
+			mainWindow?.destroy();
 			log.info('Update available. Downloading...');
 		});
 
@@ -289,6 +369,7 @@ if (!gotTheLock) {
 
 		autoUpdater.on('update-downloaded', () => {
 			log.info('Update downloaded. Restarting...');
+			isQuitting = true;
 			autoUpdater.quitAndInstall(true, true);
 		});
 
@@ -314,24 +395,16 @@ if (!gotTheLock) {
 		});
 	});
 
-	app.on('second-instance', () => {
-		if (mainWindow) {
-			if (mainWindow.isMinimized()) mainWindow.restore();
-			mainWindow.focus();
-		}
-	});
-
-	app.on('activate', () => {
-		if (BrowserWindow.getAllWindows().length === 0) {
-			createMainWindow();
-		}
-	});
+	// Opening the app again (or clicking it in the macOS dock) brings the hidden window back.
+	app.on('second-instance', showMainWindow);
+	app.on('activate', showMainWindow);
 
 	app.on('window-all-closed', () => {
 		if (process.platform !== 'darwin') app.quit();
 	});
 
 	app.on('before-quit', () => {
+		isQuitting = true;
 		try {
 			console.log('Stopping proxy');
 		} catch (error) {
