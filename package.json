@@ -1,6 +1,6 @@
 {
 	"name": "harmony",
-	"version": "2.0.5",
+	"version": "2.0.6",
 	"description": "Harmony Desktop App",
 	"main": "build/index.js",
 	"type": "module",
@@ -47,7 +47,8 @@
 		"appId": "com.tnfangel.harmony",
 		"asar": true,
 		"files": [
-			"./build/**/*"
+			"./build/**/*",
+			"./assets/icon.png"
 		],
 		"generateUpdatesFilesForAllChannels": true,
 		"protocols": [
