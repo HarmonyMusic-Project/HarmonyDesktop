@@ -1,7 +1,8 @@
 import path from 'node:path';
-import { BrowserWindow, app, ipcMain, nativeImage, session, shell } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, nativeImage, shell } from 'electron';
 import log from 'electron-log';
 import electronUpdater from 'electron-updater';
+import { isServerStreamURL, registerLocalAudioScheme, saveSong, songFileName, useLocalAudio } from './localAudio.js';
 import { ERROR_LOADING } from './pages/error/errorLoading.js';
 import { TITLEBAR } from './pages/partials/titlebar.js';
 import { UPDATER } from './pages/updater/updater.js';
@@ -21,6 +22,7 @@ const WINDOW_ICON = nativeImage.createFromPath(path.resolve(app.getAppPath(), 'a
 const IS_DEV = process.env['NODE_ENV'] === 'development';
 
 const rpc = new RPC();
+registerLocalAudioScheme();
 
 try {
 	app.setAsDefaultProtocolClient('harmony');
@@ -43,6 +45,23 @@ if (!gotTheLock) {
 
 	let mainWindow: BrowserWindow | undefined = undefined;
 	let updaterWindow: BrowserWindow | undefined = undefined;
+
+	async function downloadSong(url: string) {
+		try {
+			const defaultPath = path.join(app.getPath('downloads'), songFileName(url));
+			const options = { defaultPath, filters: [{ name: 'Audio', extensions: ['m4a'] }] };
+			const { filePath } = mainWindow
+				? await dialog.showSaveDialog(mainWindow, options)
+				: await dialog.showSaveDialog(options);
+			if (!filePath) return;
+
+			await saveSong(url, filePath);
+			shell.showItemInFolder(filePath);
+		} catch (error) {
+			log.error('Error downloading song:', error);
+			dialog.showErrorBox('Download failed', 'The song could not be downloaded. Please try again.');
+		}
+	}
 
 	function createUpdaterWindow() {
 		try {
@@ -91,9 +110,7 @@ if (!gotTheLock) {
 			});
 
 			try {
-				mainWindow.loadURL(IS_DEV ? 'http://localhost:3000' : 'https://harmony.tnfangel.com', {
-					extraHeaders: 'pragma: no-cache\n'
-				});
+				mainWindow.loadURL(IS_DEV ? 'http://localhost:3000' : 'https://harmony.tnfangel.com');
 			} catch (error) {
 				log.error('Error loading initial URL:', error);
 				mainWindow.loadURL(`data:text/html;charset=UTF-8,${encodeURIComponent(ERROR_LOADING)}`);
@@ -114,8 +131,13 @@ if (!gotTheLock) {
 				}
 			}, 15000);
 
+			useLocalAudio(mainWindow.webContents.session);
+
 			mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-				if (url.startsWith('http:') || url.startsWith('https:') || url.startsWith('mailto:')) {
+				// A song download: fetch it here instead of handing it to the browser.
+				if (isServerStreamURL(url)) {
+					void downloadSong(url);
+				} else if (url.startsWith('http:') || url.startsWith('https:') || url.startsWith('mailto:')) {
 					setImmediate(() => {
 						shell.openExternal(url);
 					});
@@ -123,17 +145,6 @@ if (!gotTheLock) {
 
 				return { action: 'deny' };
 			});
-
-			try {
-				const ses = mainWindow.webContents.session;
-
-				ses.clearCache();
-				ses.clearHostResolverCache();
-
-				mainWindow.reload();
-			} catch (error) {
-				log.error('Error clearing session cache:', error);
-			}
 
 			mainWindow.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
 				try {
@@ -251,12 +262,6 @@ if (!gotTheLock) {
 	});
 
 	app.whenReady().then(async () => {
-		try {
-			await session.defaultSession.clearCache();
-		} catch (error) {
-			log.error('Error clearing session cache:', error);
-		}
-
 		createMainWindow();
 		if (!autoUpdater) return;
 
