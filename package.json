@@ -1,6 +1,6 @@
 {
 	"name": "harmony",
-	"version": "2.0.4",
+	"version": "2.0.5",
 	"description": "Harmony Desktop App",
 	"main": "build/index.js",
 	"type": "module",
