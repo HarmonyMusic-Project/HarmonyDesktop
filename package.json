@@ -12,7 +12,6 @@
 		"release": "bun run build && bun run electron-builder build --publish always",
 		"release:win": "bun run build && bun run electron-builder build --publish always --win",
 		"release:linux": "bun run build && bun run electron-builder build --publish always --linux",
-		"release:mac": "bun run build && bun run electron-builder build --publish always --mac",
 		"prebuild": "rm -rf build",
 		"build": "NODE_ENV=production tsc --project tsconfig.json &&  tsc --project tsconfig.preload.json",
 		"lint": "bun run lint:biome && bun run lint:tsc",
@@ -59,28 +58,6 @@
 				]
 			}
 		],
-		"dmg": {
-			"contents": [
-				{
-					"x": 110,
-					"y": 150
-				},
-				{
-					"x": 240,
-					"y": 150,
-					"type": "link",
-					"path": "/Applications"
-				}
-			],
-			"icon": "assets/icon.icns"
-		},
-		"mac": {
-			"icon": "assets/icon.icns",
-			"target": [
-				"dmg",
-				"zip"
-			]
-		},
 		"linux": {
 			"target": [
 				{
