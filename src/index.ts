@@ -2,6 +2,7 @@ import path from 'node:path';
 import { BrowserWindow, Menu, Tray, app, dialog, ipcMain, nativeImage, shell } from 'electron';
 import log from 'electron-log';
 import electronUpdater from 'electron-updater';
+import { type AccountCall, ask, canSignIn, isSignedIn, keepSessionAlive, signIn, signOut } from './account.js';
 import { isServerStreamURL, registerLocalAudioScheme, saveSong, songFileName, useLocalAudio } from './localAudio.js';
 import { ERROR_LOADING } from './pages/error/errorLoading.js';
 import { TITLEBAR } from './pages/partials/titlebar.js';
@@ -64,7 +65,10 @@ if (!gotTheLock) {
 	/** Asks the page to play, pause or change song; the player there knows what comes next. */
 	function playerCommand(command: 'play-pause' | 'next' | 'previous') {
 		mainWindow?.webContents
-			.executeJavaScript(`window.dispatchEvent(new CustomEvent('harmony-command', { detail: '${command}' }))`, true)
+			.executeJavaScript(
+				`window.dispatchEvent(new CustomEvent('harmony-command', { detail: '${command}' }))`,
+				true
+			)
 			.catch((error) => log.warn('Player command failed:', error));
 	}
 
@@ -291,6 +295,35 @@ if (!gotTheLock) {
 			log.error('Error creating main window:', error);
 		}
 	}
+
+	/** Only the app's own pages may use the account. Anything a page loads from elsewhere is turned away. */
+	const isAppPage = (url: string) => {
+		try {
+			const { origin } = new URL(url);
+			return origin === 'https://harmony.tnfangel.com' || (IS_DEV && origin === 'http://localhost:3000');
+		} catch {
+			return false;
+		}
+	};
+	const fromApp = (event: Electron.IpcMainInvokeEvent) => isAppPage(event.senderFrame?.url ?? '');
+
+	ipcMain.handle('account:status', async (event) => ({
+		signedIn: fromApp(event) && (await isSignedIn()),
+		canSignIn: canSignIn()
+	}));
+	ipcMain.handle('account:sign-in', async (event) => {
+		if (!fromApp(event)) return { signedIn: false };
+		return { signedIn: await signIn() };
+	});
+	ipcMain.handle('account:sign-out', async (event) => {
+		if (fromApp(event)) await signOut();
+		return { signedIn: false };
+	});
+	ipcMain.handle('account:ask', async (event, call: AccountCall) =>
+		fromApp(event) ? ask(call) : { ok: false, reason: 'refused' }
+	);
+	// The session's storage can only be reached once the app is ready.
+	void app.whenReady().then(keepSessionAlive);
 
 	ipcMain.on('minimize-window', () => {
 		try {

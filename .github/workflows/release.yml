@@ -32,6 +32,10 @@ jobs:
     - name: 'Install dependencies'
       run: bun install --frozen-lockfile
 
+    - name: 'Build the Google sign-in helper'
+      if: runner.os == 'Windows'
+      run: cargo build --release --manifest-path native/signin/Cargo.toml
+
     - name: 'Release'
       run: bun run release
       env:

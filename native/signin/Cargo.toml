@@ -1,0 +1,19 @@
+[package]
+name = "harmony-signin"
+version = "0.1.0"
+edition = "2021"
+description = "Signs in to YouTube Music with Google in WebView2, a browser Google accepts, and hands the session to Harmony."
+publish = false
+
+[dependencies]
+serde_json = "1"
+tao = "0.34"
+url = "2.5"
+wry = "0.57"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

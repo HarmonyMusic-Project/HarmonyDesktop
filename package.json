@@ -1,6 +1,6 @@
 {
 	"name": "harmony",
-	"version": "2.0.6",
+	"version": "2.1.0",
 	"description": "Harmony Desktop App",
 	"main": "build/index.js",
 	"type": "module",
@@ -106,6 +106,12 @@
 			"icon": "assets/icon.icns"
 		},
 		"win": {
+			"extraResources": [
+				{
+					"from": "native/signin/target/release/harmony-signin.exe",
+					"to": "harmony-signin.exe"
+				}
+			],
 			"target": [
 				{
 					"target": "nsis",
