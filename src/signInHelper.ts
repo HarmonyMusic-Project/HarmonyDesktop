@@ -20,12 +20,12 @@ export type BrowserCookie = {
 	sameSite?: string | null;
 };
 
-const HELPER = 'harmony-signin.exe';
+const HELPER = process.platform === 'win32' ? 'harmony-signin.exe' : 'harmony-signin';
 
 /** Where the helper is: next to the app when installed, in its build folder when developing. Null where there is none. */
 export function helperPath(): string | null {
-	// Built for 64-bit Windows only, which is where WebView2 is found.
-	if (process.platform !== 'win32' || process.arch !== 'x64') return null;
+	// Built for 64-bit Windows (WebView2) and 64-bit Linux (WebKitGTK).
+	if ((process.platform !== 'win32' && process.platform !== 'linux') || process.arch !== 'x64') return null;
 	const file = app.isPackaged
 		? path.join(process.resourcesPath, HELPER)
 		: path.join(import.meta.dirname, '..', 'native', 'signin', 'target', 'release', HELPER);
@@ -56,7 +56,7 @@ export function signInWithHelper(): Promise<BrowserCookie[] | null> {
 		helper.on('exit', (code) => {
 			clearTimeout(giveUp);
 			if (code !== 0) {
-				// 1 is the window being closed. Anything else is the helper failing, most likely for want of WebView2.
+				// 1 is the window being closed. Anything else is the helper failing, most likely for want of WebView2 or, on Linux, WebKitGTK.
 				if (code !== 1) log.warn(`The sign-in helper stopped with code ${code}`);
 				return resolve(null);
 			}

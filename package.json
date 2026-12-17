@@ -79,6 +79,12 @@
 					]
 				}
 			],
+			"extraResources": [
+				{
+					"from": "native/signin/target/release/harmony-signin",
+					"to": "harmony-signin"
+				}
+			],
 			"category": "Utility",
 			"icon": "assets/icon.icns"
 		},
