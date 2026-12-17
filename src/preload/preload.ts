@@ -7,5 +7,12 @@ contextBridge.exposeInMainWorld('api', {
 	maximizeWindow: () => ipcRenderer.send('maximize-window'),
 	closeWindow: () => ipcRenderer.send('close-window'),
 	forceCloseApp: () => ipcRenderer.send('force-close-app'),
-	setActivity: (activity?: any) => ipcRenderer.send('set-activity', activity)
+	setActivity: (activity?: any) => ipcRenderer.send('set-activity', activity),
+	// The Google account. The session stays in the app: the page can sign in, sign out and make a few requests as it.
+	account: {
+		status: () => ipcRenderer.invoke('account:status'),
+		signIn: () => ipcRenderer.invoke('account:sign-in'),
+		signOut: () => ipcRenderer.invoke('account:sign-out'),
+		ask: (call: unknown) => ipcRenderer.invoke('account:ask', call)
+	}
 });

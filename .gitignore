@@ -133,3 +133,4 @@ dist
 
 build
 electron-builder.env
+native/signin/target
