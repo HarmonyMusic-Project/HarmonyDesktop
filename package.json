@@ -1,6 +1,6 @@
 {
 	"name": "harmony",
-	"version": "2.1.2",
+	"version": "2.2.0",
 	"description": "Harmony Desktop App",
 	"main": "build/index.js",
 	"type": "module",
@@ -77,6 +77,12 @@
 					"arch": [
 						"x64"
 					]
+				}
+			],
+			"extraResources": [
+				{
+					"from": "native/signin/target/release/harmony-signin",
+					"to": "harmony-signin"
 				}
 			],
 			"category": "Utility",

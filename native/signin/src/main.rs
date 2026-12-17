@@ -1,5 +1,5 @@
-//! Signing in to YouTube Music with Google, in a window that is WebView2: Microsoft's own browser engine, which Google
-//! accepts (it turns away sign-ins inside an app's embedded Chromium). The window may only visit the sign-in chain.
+//! Signing in to YouTube Music with Google, in a window that is the system's own browser engine (WebView2 on Windows,
+//! WebKitGTK on Linux), which Google accepts (it turns away sign-ins inside an app's embedded Chromium). The window may only visit the sign-in chain.
 //! Once it reaches YouTube Music signed in, the session's cookies are printed to stdout as JSON and the helper exits
 //! with 0. Closing the window without signing in exits with 1 and prints nothing.
 //!
@@ -19,6 +19,8 @@ use url::Url;
 use wry::{NewWindowResponse, PageLoadEvent, WebViewBuilder};
 #[cfg(windows)]
 use wry::WebViewBuilderExtWindows;
+#[cfg(target_os = "linux")]
+use {tao::platform::unix::WindowExtUnix, wry::WebViewBuilderExtUnix};
 
 const START_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&passive=true\
     &continue=https%3A%2F%2Fmusic.youtube.com%2F";
@@ -128,6 +130,12 @@ fn main() {
         });
     #[cfg(windows)]
     let builder = builder.with_additional_browser_args(BROWSER_ARGS);
+    // On Linux the page goes in the window's GTK box, which works under both X11 and Wayland.
+    #[cfg(target_os = "linux")]
+    let webview = builder
+        .build_gtk(window.default_vbox().unwrap_or_else(|| exit(3)))
+        .unwrap_or_else(|_| exit(3));
+    #[cfg(not(target_os = "linux"))]
     let webview = builder.build(&window).unwrap_or_else(|_| exit(3));
 
     event_loop.run(move |event, _, control_flow| {
