@@ -20,6 +20,10 @@ function getAutoUpdater() {
 	}
 }
 
+// Newer Linux desktops make Electron pick GTK 4, which aborts the app as soon as anything loads GTK 3 (the tray icon
+// does). Asked for before anything else, GTK 3 works everywhere.
+if (process.platform === 'linux') app.commandLine.appendSwitch('gtk-version', '3');
+
 const WINDOW_ICON = nativeImage.createFromPath(path.resolve(app.getAppPath(), 'assets', 'icon.png'));
 const IS_DEV = process.env['NODE_ENV'] === 'development';
 
