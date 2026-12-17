@@ -15,12 +15,13 @@ permissions:
 
 jobs:
   release:
+    # Not ubuntu-latest: its newer rpmbuild breaks the rpm target (the package comes out empty).
     runs-on: ${{ matrix.os }}
 
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, windows-latest ]
+        os: [ ubuntu-24.04, windows-latest ]
 
     steps:
     - name: 'Check out'
