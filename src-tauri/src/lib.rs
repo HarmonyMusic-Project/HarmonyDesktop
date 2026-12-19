@@ -100,6 +100,7 @@ pub fn run() {
             commands::set_activity,
             commands::account_status,
             commands::account_sign_in,
+            commands::account_sign_in_cookies,
             commands::account_sign_out,
             commands::account_ask,
             commands::mini_open,

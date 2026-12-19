@@ -20,14 +20,21 @@
   .text { padding-right: 26px; }
   .name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .artist { font-size: 13px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
-  .seek { display: flex; align-items: center; gap: 8px; font-size: 11px; font-variant-numeric: tabular-nums; opacity: .9; }
-  .seek input { flex: 1; min-width: 0; margin: 0; height: 14px; accent-color: #fff; }
-  .buttons { display: flex; justify-content: center; align-items: center; gap: 10px; padding: 10px 24px; margin: -10px -24px; }
-  .buttons > button { width: 34px; height: 34px; }
-  .group { display: flex; align-items: center; justify-content: center; gap: 10px; width: 130px; }
-  .group button { width: 34px; height: 34px; }
-  .group .main { width: 42px; height: 42px; background: #ffffff26; }
-  .group input { flex: 1; min-width: 0; margin: 0; height: 14px; accent-color: #fff; }
+  .seek { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; gap: 8px; }
+  .seek span:last-child { text-align: right; }
+  .seek input, .vol input { width: 100%; min-width: 0; margin: 0; height: 14px; accent-color: #fff; }
+  .controls { position: relative; height: 62px; padding: 10px 0; margin: -10px 0; display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; gap: 8px; }
+  .playback { grid-column: 2; display: flex; justify-content: center; align-items: center; gap: 10px; transition: opacity .18s ease; }
+  .playback button { width: 34px; height: 34px; }
+  .playback .main { width: 42px; height: 42px; background: #ffffff26; }
+  .seek, .controls { font-size: 11px; font-variant-numeric: tabular-nums; }
+  .vol { position: absolute; left: 0; top: 50%; height: 34px; margin-top: -17px; width: 34px; display: flex; align-items: center; gap: 8px; border-radius: 17px; overflow: hidden; z-index: 1;
+    transition: width .22s cubic-bezier(.2,.8,.2,1), background-color .18s ease; }
+  .vol button { flex: none; width: 34px; height: 34px; }
+  .vol input { flex: 1; opacity: 0; pointer-events: none; transition: opacity .18s ease; margin-right: 12px; }
+  .controls.open .vol { width: 100%; background: #ffffff1a; }
+  .controls.open .vol input { opacity: 1; pointer-events: auto; }
+  .controls.open .playback { opacity: 0; pointer-events: none; }
   svg { display: block; fill: currentColor; }
   .close { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; opacity: .7; }
   .empty { margin: auto; opacity: .7; font-size: 13px; }
@@ -47,15 +54,15 @@
       <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek" />
       <span id="total">--:--</span>
     </div>
-    <div class="buttons" id="controls">
-      <button id="vol" type="button" aria-label="Mute"></button>
-      <div class="group" id="playback">
+    <div class="controls" id="controls">
+      <div class="vol" id="vol">
+        <button id="mute" type="button" aria-label="Mute"></button>
+        <input type="range" id="level" min="0" max="100" value="100" aria-label="Volume" />
+      </div>
+      <div class="playback" id="playback">
         <button id="prev" type="button" aria-label="Previous"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
         <button id="play" class="main" type="button" aria-label="Play"></button>
         <button id="next" type="button" aria-label="Next"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
-      </div>
-      <div class="group" id="volume" hidden>
-        <input type="range" id="level" min="0" max="100" value="100" aria-label="Volume" />
       </div>
     </div>
   </div>
@@ -81,7 +88,6 @@
   let state = null;
   let drag = null;
   let pointerDown = false;
-  let levelDrag = false;
 
   function render() {
     const s = state;
@@ -110,11 +116,11 @@
     $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
     $('play').disabled = !s.isHost || s.busy;
     const silent = s.muted || s.volume === 0;
-    if ($('vol').dataset.icon !== String(silent)) {
-      $('vol').innerHTML = silent ? ICON_MUTE : ICON_VOL;
-      $('vol').dataset.icon = String(silent);
+    if ($('mute').dataset.icon !== String(silent)) {
+      $('mute').innerHTML = silent ? ICON_MUTE : ICON_VOL;
+      $('mute').dataset.icon = String(silent);
     }
-    $('vol').setAttribute('aria-label', s.muted ? 'Unmute' : 'Mute');
+    $('mute').setAttribute('aria-label', s.muted ? 'Unmute' : 'Mute');
     if (!levelDrag) $('level').value = s.muted ? 0 : Math.round(s.volume * 100);
     $('prev').disabled = !s.isHost || !s.hasPrevious;
     $('next').disabled = !s.isHost || !s.hasNext;
@@ -125,22 +131,39 @@
   $('play').onclick = () => call('play-pause');
   $('prev').onclick = () => call('previous');
   $('next').onclick = () => call('next');
-  $('vol').onclick = () => call('mute');
-  // The volume takes the place of the playback buttons while the pointer is on its icon or near the row.
-  const showVolume = (on) => { $('playback').hidden = on; $('volume').hidden = !on; };
-  $('vol').addEventListener('mouseenter', () => showVolume(true));
-  $('vol').addEventListener('focus', () => showVolume(true));
-  $('controls').addEventListener('mouseleave', () => { if (!levelDrag) showVolume(false); });
+  $('mute').onclick = () => call('mute');
+  // The volume grows out of its icon over the playback buttons while the pointer is on it or near the row.
+  const controls = $('controls');
   const level = $('level');
+  let levelDrag = false;
+  const open = (on) => controls.classList.toggle('open', on);
+  $('mute').addEventListener('mouseenter', () => open(true));
+  $('mute').addEventListener('focus', () => open(true));
+  controls.addEventListener('mouseleave', () => { if (!levelDrag) open(false); });
   level.addEventListener('pointerdown', () => { levelDrag = true; });
   level.addEventListener('input', () => call('volume', Number(level.value) / 100));
   window.addEventListener('pointerup', () => {
     if (!levelDrag) return;
     levelDrag = false;
-    if (!$('controls').matches(':hover')) showVolume(false);
+    if (!controls.matches(':hover')) open(false);
   });
   $('close').onclick = () => call('close');
-  $('cover').onclick = () => call('show');
+  // On the cover a click opens or closes the app, and a drag moves the window.
+  $('cover').addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return;
+    const { screenX, screenY } = event;
+    let moved = false;
+    const move = (e) => {
+      if (moved || Math.hypot(e.screenX - screenX, e.screenY - screenY) < 4) return;
+      moved = true;
+      cleanup();
+      call('drag');
+    };
+    const up = () => { cleanup(); if (!moved) call('toggle'); };
+    const cleanup = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  });
   const seek = $('seek');
   seek.addEventListener('pointerdown', () => { pointerDown = true; });
   seek.addEventListener('input', () => {
@@ -158,7 +181,7 @@
   window.addEventListener('pointerup', release);
   // The window has no title bar: dragging anywhere that isn't a control moves it.
   document.addEventListener('mousedown', (event) => {
-    if (event.button !== 0 || event.target.closest('button, input, .cover')) return;
+    if (event.button !== 0 || event.target.closest('button, input, .cover, .vol')) return;
     call('drag');
   });
   window.addEventListener('contextmenu', (event) => event.preventDefault(), true);

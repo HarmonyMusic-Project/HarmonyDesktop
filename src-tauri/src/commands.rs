@@ -102,6 +102,22 @@ pub async fn account_sign_in(window: WebviewWindow, account: State<'_, Account>)
     Ok(json!({ "signedIn": account.sign_in().await }))
 }
 
+/// Signs in with cookies the person pasted. Answers `{ signedIn, reason? }`; the cookies themselves go no further.
+#[tauri::command]
+pub async fn account_sign_in_cookies(
+    window: WebviewWindow,
+    account: State<'_, Account>,
+    cookies: Vec<crate::account::BrowserCookie>,
+) -> Result<Value, String> {
+    if !from_app(&window) {
+        return Ok(json!({ "signedIn": false, "reason": "refused" }));
+    }
+    Ok(match account.sign_in_with_cookies(&cookies).await {
+        "ok" => json!({ "signedIn": true }),
+        reason => json!({ "signedIn": account.is_signed_in(), "reason": reason }),
+    })
+}
+
 #[tauri::command]
 pub async fn account_sign_out(window: WebviewWindow, account: State<'_, Account>) -> Result<Value, String> {
     if from_app(&window) {

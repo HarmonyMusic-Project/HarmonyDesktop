@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 use tokio::sync::OnceCell;
 
-use helper::BrowserCookie;
+pub use helper::BrowserCookie;
 use store::{Jar, Vault};
 
 const MUSIC: &str = "https://music.youtube.com";
@@ -196,6 +196,50 @@ impl Account {
         self.import_cookies(&cookies);
         self.persist(true);
         self.is_signed_in()
+    }
+
+    /// Signs in with cookies the person pasted from their own browser, once YouTube Music has answered to them as an account.
+    /// Says "ok", "invalid" (YouTube does not take them as a signed-in account) or "failed" (it could not be asked). Whatever
+    /// session there was is kept when they are not taken. The cookies are never logged.
+    pub async fn sign_in_with_cookies(&self, cookies: &[BrowserCookie]) -> &'static str {
+        const MAX_COOKIES: usize = 200;
+        let sane = |text: &str| text.len() <= 4096 && !text.chars().any(|c| c.is_control());
+        if cookies.is_empty()
+            || cookies.len() > MAX_COOKIES
+            || !cookies.iter().all(|c| sane(&c.name) && sane(&c.value) && sane(&c.path) && sane(&c.domain) && !c.name.is_empty())
+        {
+            return "invalid";
+        }
+        let Ok(_open) = self.signing_in.try_lock() else { return "failed" };
+
+        let before = self.jar.lock(|store| store.clone());
+        self.jar.lock(|store| store.clear());
+        self.import_cookies(cookies);
+
+        let verdict = if !self.is_signed_in() {
+            "invalid"
+        } else {
+            match self.ask(&json!({ "type": "accountMenu" })).await {
+                answer if answer["ok"] == true => {
+                    let signed = answer["json"]["responseContext"]["serviceTrackingParams"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .flat_map(|group| group["params"].as_array().into_iter().flatten())
+                        .find(|param| param["key"] == "logged_in")
+                        .is_some_and(|param| param["value"] == "1");
+                    if signed { "ok" } else { "invalid" }
+                }
+                answer if answer["reason"] == "signed-out" => "invalid",
+                _ => "failed",
+            }
+        };
+
+        if verdict != "ok" {
+            self.jar.lock(|store| *store = before);
+        }
+        self.persist(true);
+        verdict
     }
 
     /// Forgets the session here. Google's own sign-in elsewhere is left alone.
@@ -471,6 +515,22 @@ mod tests {
 
         account.sign_out();
         assert!(!account.is_signed_in());
+    }
+
+    #[tokio::test]
+    async fn cookies_that_are_not_a_session_are_turned_down_and_the_old_session_stays() {
+        let account = Account::with(None, CookieStore::default());
+        account.import_cookies(&[browser("SAPISID", ".youtube.com", -1)]);
+        assert!(account.is_signed_in());
+
+        // No session cookie among them: refused without asking anyone, and what was signed in stays so.
+        assert_eq!(account.sign_in_with_cookies(&[browser("HSID", ".youtube.com", -1)]).await, "invalid");
+        assert!(account.is_signed_in());
+        assert_eq!(account.sign_in_with_cookies(&[]).await, "invalid");
+        let mut odd = browser("SAPISID", ".youtube.com", -1);
+        odd.value = "a\nb".into();
+        assert_eq!(account.sign_in_with_cookies(&[odd]).await, "invalid");
+        assert!(account.is_signed_in());
     }
 
     const EXPECTED_ALL: &str = include_str!("../../tests/auth_all.txt");

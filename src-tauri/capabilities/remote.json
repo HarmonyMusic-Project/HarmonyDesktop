@@ -16,6 +16,7 @@
     "allow-set-activity",
     "allow-account-status",
     "allow-account-sign-in",
+    "allow-account-sign-in-cookies",
     "allow-account-sign-out",
     "allow-account-ask",
     "allow-mini-open",

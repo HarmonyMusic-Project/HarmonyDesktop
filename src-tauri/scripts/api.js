@@ -46,10 +46,12 @@
       account: Object.freeze({
         status: () => invoke('account_status'),
         signIn: () => invoke('account_sign_in'),
+        // Signs in with cookies the person pasted; answers { signedIn, reason? }.
+        signInWithCookies: (cookies) => invoke('account_sign_in_cookies', { cookies }),
         signOut: () => invoke('account_sign_out'),
         ask: (call) => invoke('account_ask', { call }),
         // What this version can be asked besides the feeds, so a page can tell it from an older one.
-        features: Object.freeze(['rate', 'library', 'subscribe', 'playlists', 'history'])
+        features: Object.freeze(['rate', 'library', 'subscribe', 'playlists', 'history', 'cookies'])
       })
     })
   });
