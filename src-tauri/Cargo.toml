@@ -30,7 +30,7 @@ tokio = { version = "1", features = ["fs", "io-util", "sync", "process", "time"]
 cookie = "0.18"
 cookie_store = { version = "0.21", default-features = false, features = ["serde_json"] }
 regex = "1"
-sha1 = "0.10"
+sha1 = "0.11"
 aes-gcm = "0.10"
 base64 = "0.22"
 rand = "0.8"
