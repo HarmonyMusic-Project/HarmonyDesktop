@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "remote-app",
+  "description": "What Harmony's own website may ask of the app. Nothing else on the web gets any of this.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://harmony.tnfangel.com/*", "http://localhost:3000/*"]
+  },
+  "permissions": [
+    "allow-minimize-window",
+    "allow-maximize-window",
+    "allow-close-window",
+    "allow-force-close-app",
+    "allow-start-dragging",
+    "allow-page-ready",
+    "allow-set-activity",
+    "allow-account-status",
+    "allow-account-sign-in",
+    "allow-account-sign-out",
+    "allow-account-ask"
+  ]
+}

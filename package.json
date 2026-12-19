@@ -33,6 +33,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.4",
+		"@tauri-apps/cli": "^2",
 		"@types/bun": "^1.2.20",
 		"electron": "^36.8.1",
 		"electron-builder": "^26.0.12",

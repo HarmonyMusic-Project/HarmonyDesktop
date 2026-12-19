@@ -1,0 +1,119 @@
+//! What the web app can ask of the app. The Electron build's `ipcMain` handlers, one for one.
+//! Tauri's capabilities already limit these to Harmony's own origins; the checks here are a second lock.
+
+use serde_json::{json, Value};
+use std::sync::atomic::Ordering;
+
+use tauri::{Manager, State, WebviewWindow};
+
+use crate::{account::Account, rpc::Rpc, window, AppState};
+
+/// Harmony's own site, or a page bundled in the app (the error page).
+fn trusted(window: &WebviewWindow) -> bool {
+    window.url().is_ok_and(|url| window::is_app_origin(&url) || window::is_bundled(&url))
+}
+
+fn from_app(window: &WebviewWindow) -> bool {
+    window.url().is_ok_and(|url| window::is_app_origin(&url))
+}
+
+#[tauri::command]
+pub fn minimize_window(window: WebviewWindow) {
+    if trusted(&window) {
+        if let Err(error) = window.minimize() {
+            log::error!("Error minimizing window: {error}");
+        }
+    }
+}
+
+#[tauri::command]
+pub fn maximize_window(window: WebviewWindow) {
+    if !trusted(&window) {
+        return;
+    }
+    let result = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };
+    if let Err(error) = result {
+        log::error!("Error maximizing/unmaximizing window: {error}");
+    }
+}
+
+#[tauri::command]
+pub fn close_window(window: WebviewWindow) {
+    if trusted(&window) {
+        if let Err(error) = window.close() {
+            log::error!("Error handling close window: {error}");
+        }
+    }
+}
+
+/// The Electron build exposed this to the page but never handled it, so it still does nothing.
+#[tauri::command]
+pub fn force_close_app() {}
+
+/// The error page's Retry: loads the app again.
+#[tauri::command]
+pub fn reload(window: WebviewWindow) {
+    if trusted(&window) {
+        let _ = window.navigate(window::app_url());
+    }
+}
+
+/// The injected script says a real page is up. The first one is what the window waits for before it appears.
+#[tauri::command]
+pub fn page_ready(window: WebviewWindow) {
+    if !trusted(&window) {
+        return;
+    }
+    let state = window.app_handle().state::<AppState>();
+    state.page_ready.store(true, Ordering::SeqCst);
+    if !state.shown.swap(true, Ordering::SeqCst) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+pub fn start_dragging(window: WebviewWindow) {
+    if trusted(&window) {
+        let _ = window.start_dragging();
+    }
+}
+
+/// Discord presence. Nothing is waited for: the activity is queued for the thread that talks to Discord.
+#[tauri::command]
+pub fn set_activity(window: WebviewWindow, rpc: State<'_, Rpc>, activity: Option<Value>) {
+    if let (true, Some(activity)) = (from_app(&window), activity) {
+        rpc.set_activity(activity);
+    }
+}
+
+// The Google account. The session stays in the app: the page can sign in, sign out and make a few requests as it.
+
+#[tauri::command]
+pub async fn account_status(window: WebviewWindow, account: State<'_, Account>) -> Result<Value, String> {
+    Ok(json!({ "signedIn": from_app(&window) && account.is_signed_in(), "canSignIn": account.can_sign_in() }))
+}
+
+#[tauri::command]
+pub async fn account_sign_in(window: WebviewWindow, account: State<'_, Account>) -> Result<Value, String> {
+    if !from_app(&window) {
+        return Ok(json!({ "signedIn": false }));
+    }
+    Ok(json!({ "signedIn": account.sign_in().await }))
+}
+
+#[tauri::command]
+pub async fn account_sign_out(window: WebviewWindow, account: State<'_, Account>) -> Result<Value, String> {
+    if from_app(&window) {
+        account.sign_out();
+    }
+    Ok(json!({ "signedIn": false }))
+}
+
+#[tauri::command]
+pub async fn account_ask(window: WebviewWindow, account: State<'_, Account>, call: Value) -> Result<Value, String> {
+    if !from_app(&window) {
+        return Ok(json!({ "ok": false, "reason": "refused" }));
+    }
+    Ok(account.ask(&call).await)
+}
