@@ -1,6 +1,7 @@
 mod account;
 mod audio;
 mod commands;
+mod deep_link;
 mod downloads;
 mod rpc;
 mod tray;
@@ -23,6 +24,8 @@ pub struct AppState {
     pub page_ready: AtomicBool,
     /// The main window has been shown once; it is not brought back to the front by later loads.
     pub shown: AtomicBool,
+    /// A session code from a `harmony://` link that started the app, until the window it is for exists.
+    pub pending_session: std::sync::Mutex<Option<String>>,
 }
 
 /// Set on the new process when the app restarts itself, so it waits for the old one to let go of the single-instance lock.
@@ -112,7 +115,13 @@ pub fn run() {
             // nothing more done with the address). The installer registers the scheme; a debug build must not take it over
             // from the installed app, so it only does so when asked.
             let handle = app.handle().clone();
-            app.deep_link().on_open_url(move |_| window::show_main(&handle));
+            app.deep_link().on_open_url(move |event| deep_link::handle(&handle, &event.urls()));
+            // Started by a link: the window it is for doesn't exist yet, so the code waits for it.
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                if let Some(code) = urls.iter().find_map(deep_link::session_code) {
+                    *app.state::<AppState>().pending_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(code);
+                }
+            }
             let wants_registration = !cfg!(debug_assertions) || std::env::var_os("HARMONY_REGISTER_PROTOCOL").is_some();
             #[cfg(any(windows, target_os = "linux"))]
             if wants_registration {

@@ -7,3 +7,13 @@ updates:
     interval: daily
   labels:
   - dependency:gha
+- package-ecosystem: cargo
+  directory: '/src-tauri'
+  target-branch: dev
+  schedule:
+    interval: weekly
+- package-ecosystem: cargo
+  directory: '/native/signin'
+  target-branch: dev
+  schedule:
+    interval: weekly

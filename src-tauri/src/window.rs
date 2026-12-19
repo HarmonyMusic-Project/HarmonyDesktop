@@ -17,6 +17,7 @@ const READY_GRACE: Duration = Duration::from_secs(3);
 
 const API_SCRIPT: &str = include_str!("../scripts/api.js");
 const TITLEBAR_SCRIPT: &str = include_str!("../scripts/titlebar.js");
+const NO_CONTEXT_MENU_SCRIPT: &str = include_str!("../scripts/no-context-menu.js");
 
 /// `HARMONY_DEV=1` loads the local web app instead of the real one, like NODE_ENV=development did.
 fn is_dev() -> bool {
@@ -78,7 +79,9 @@ pub fn create_main(app: &AppHandle) -> tauri::Result<()> {
     state.page_ready.store(false, Ordering::SeqCst);
     state.shown.store(false, Ordering::SeqCst);
 
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(app_url()))
+    // Opened by a session link: start at that session.
+    let start = crate::deep_link::take_pending(app).map_or_else(app_url, |code| crate::deep_link::url_with_code(&code));
+    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(start))
         .title("Harmony Desktop App")
         .inner_size(1600.0, 800.0)
         .min_inner_size(350.0, 450.0)
@@ -88,6 +91,7 @@ pub fn create_main(app: &AppHandle) -> tauri::Result<()> {
         .background_color(Color(0, 0, 0, 255))
         .initialization_script(API_SCRIPT.replace("__AUDIO_BASE__", crate::audio::BASE))
         .initialization_script(TITLEBAR_SCRIPT)
+        .initialization_script(NO_CONTEXT_MENU_SCRIPT)
         .on_new_window({
             let app = app.clone();
             move |url, _features| {

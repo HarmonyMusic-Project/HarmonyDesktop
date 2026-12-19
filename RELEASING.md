@@ -1,6 +1,7 @@
 # Releasing Harmony Desktop (Tauri)
 
-The app is in `src-tauri/`. The Electron code in `src/` stays in the repository for one release cycle as a rollback.
+The app is in `src-tauri/`. The Electron build (Harmony 2) was removed from the repository once Harmony 3 shipped; its last
+state is in the git history (the commit "feat(electron): account features") and its last release is `v2.2.0`.
 
 ## One-time setup
 
@@ -41,8 +42,7 @@ Harmony 2 reads `latest.yml` / `latest-linux.yml` from the latest release. The r
 ## Rollback
 
 Old releases stay on GitHub. The Tauri build only updates to versions newer than itself, so rolling back means
-publishing a *newer* version number built from the last good commit (or the Electron build under a number above the bad
-release). Harmony 2's last release is `v2.2.0`; people can also reinstall it by hand from that release page.
+publishing a *newer* version number built from the last good commit. Harmony 2's last release is `v2.2.0`; people can also reinstall it by hand from that release page.
 
 ## Checklist before stable
 

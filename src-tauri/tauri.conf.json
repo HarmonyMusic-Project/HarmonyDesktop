@@ -81,6 +81,7 @@
           "libayatana-appindicator-gtk3"
         ]
       }
-    }
+    },
+    "longDescription": "Harmony is a music player for YouTube Music. This is its desktop app."
   }
 }

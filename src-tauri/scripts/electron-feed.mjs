@@ -28,7 +28,7 @@ const wanted =
 
 const files = wanted.map(({ dir, ext }) => {
 	const folder = path.join(bundleDir, dir);
-	const name = readdirSync(folder).find((f) => f.includes(`_${version}_`) && f.endsWith(ext));
+	const name = readdirSync(folder).find((f) => f.includes(version) && f.endsWith(ext));
 	if (!name) throw new Error(`No ${ext} for ${version} in ${folder}`);
 	const bytes = readFileSync(path.join(folder, name));
 	return {

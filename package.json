@@ -1,23 +1,13 @@
 {
 	"name": "harmony",
-	"version": "2.2.0",
+	"version": "3.0.0",
 	"description": "Harmony Desktop App",
-	"main": "build/index.js",
-	"type": "module",
 	"private": true,
 	"scripts": {
-		"dev": "NODE_ENV=development bun run build && NODE_ENV=development bun run electron build/index.js",
-		"dist:dir": "bun run build && bun run electron-builder --dir ",
-		"dist": "bun run build && bun run electron-builder --publish never",
-		"release": "bun run build && bun run electron-builder build --publish always",
-		"release:win": "bun run build && bun run electron-builder build --publish always --win",
-		"release:linux": "bun run build && bun run electron-builder build --publish always --linux",
-		"prebuild": "rm -rf build",
-		"build": "NODE_ENV=production tsc --project tsconfig.json &&  tsc --project tsconfig.preload.json",
-		"lint": "bun run lint:biome && bun run lint:tsc",
-		"lint:biome": "bun biome check --write .",
-		"lint:tsc": "bun tsc --noEmit",
-		"start": "NODE_ENV=production bun run build && NODE_ENV=production bun run electron build/index.js"
+		"sidecar": "bun src-tauri/scripts/prepare-sidecar.mjs",
+		"dev": "bun run sidecar && HARMONY_DEV=1 tauri dev",
+		"build": "bun run sidecar && tauri build",
+		"tauri": "tauri"
 	},
 	"author": {
 		"name": "tnfAngel",
@@ -26,101 +16,7 @@
 	},
 	"license": "Apache-2.0",
 	"homepage": "https://harmony.tnfangel.com",
-	"dependencies": {
-		"@tnfangel/discord-rpc-revamp": "^2.0.6",
-		"electron-log": "^5.4.3",
-		"electron-updater": "^6.6.2"
-	},
 	"devDependencies": {
-		"@biomejs/biome": "^1.9.4",
-		"@tauri-apps/cli": "^2",
-		"@types/bun": "^1.2.20",
-		"electron": "^36.8.1",
-		"electron-builder": "^26.0.12",
-		"typescript": "^5.9.2"
-	},
-	"peerDependencies": {
-		"typescript": "^5.0.0"
-	},
-	"build": {
-		"productName": "Harmony",
-		"appId": "com.tnfangel.harmony",
-		"asar": true,
-		"files": [
-			"./build/**/*",
-			"./assets/icon.png"
-		],
-		"generateUpdatesFilesForAllChannels": true,
-		"protocols": [
-			{
-				"name": "Harmony",
-				"schemes": [
-					"harmony"
-				]
-			}
-		],
-		"linux": {
-			"target": [
-				{
-					"target": "AppImage",
-					"arch": [
-						"x64"
-					]
-				},
-				{
-					"target": "deb",
-					"arch": [
-						"x64"
-					]
-				},
-				{
-					"target": "rpm",
-					"arch": [
-						"x64"
-					]
-				}
-			],
-			"extraResources": [
-				{
-					"from": "native/signin/target/release/harmony-signin",
-					"to": "harmony-signin"
-				}
-			],
-			"category": "Utility",
-			"icon": "assets/icon.icns"
-		},
-		"win": {
-			"extraResources": [
-				{
-					"from": "native/signin/target/release/harmony-signin.exe",
-					"to": "harmony-signin.exe"
-				}
-			],
-			"target": [
-				{
-					"target": "nsis",
-					"arch": [
-						"x64",
-						"ia32"
-					]
-				}
-			],
-			"icon": "assets/icon.ico",
-			"artifactName": "Harmony Setup ${arch} ${version}.${ext}"
-		},
-		"nsis": {
-			"installerIcon": "assets/icon.ico",
-			"uninstallerIcon": "assets/icon.ico",
-			"uninstallDisplayName": "Harmony",
-			"oneClick": true,
-			"allowToChangeInstallationDirectory": false,
-			"createDesktopShortcut": true,
-			"createStartMenuShortcut": true
-		}
-	},
-	"trustedDependencies": [
-		"@biomejs/biome",
-		"electron",
-		"register-scheme"
-	]
+		"@tauri-apps/cli": "^2.13.1"
+	}
 }
