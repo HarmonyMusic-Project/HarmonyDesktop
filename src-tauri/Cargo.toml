@@ -31,7 +31,7 @@ cookie = "0.18"
 cookie_store = { version = "0.21", default-features = false, features = ["serde_json"] }
 regex = "1"
 sha1 = "0.10"
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 base64 = "0.22"
 rand = "0.8"
 keyring = { version = "3", default-features = false }
