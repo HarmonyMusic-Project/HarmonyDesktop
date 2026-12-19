@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mini-is-open"
+description = "Enables the mini_is_open command without any pre-configured scope."
+commands.allow = ["mini_is_open"]
+
+[[permission]]
+identifier = "deny-mini-is-open"
+description = "Denies the mini_is_open command without any pre-configured scope."
+commands.deny = ["mini_is_open"]

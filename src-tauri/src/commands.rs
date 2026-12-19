@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 
 use tauri::{Manager, State, WebviewWindow};
 
-use crate::{account::Account, rpc::Rpc, window, AppState};
+use crate::{account::Account, mini, rpc::Rpc, window, AppState};
 
 /// Harmony's own site, or a page bundled in the app (the error page).
 fn trusted(window: &WebviewWindow) -> bool {
@@ -116,4 +116,43 @@ pub async fn account_ask(window: WebviewWindow, account: State<'_, Account>, cal
         return Ok(json!({ "ok": false, "reason": "refused" }));
     }
     Ok(account.ask(&call).await)
+}
+
+// The miniplayer. The page opens and closes it and tells it what to show; its own buttons come back through `mini_command`.
+
+#[tauri::command]
+// Async: a window made from a plain command can hang on Windows.
+pub async fn mini_open(window: WebviewWindow) {
+    if from_app(&window) {
+        if let Err(error) = mini::open(window.app_handle()) {
+            log::error!("Could not open the miniplayer: {error}");
+        }
+    }
+}
+
+#[tauri::command]
+pub fn mini_close(window: WebviewWindow) {
+    if from_app(&window) {
+        mini::close(window.app_handle());
+    }
+}
+
+#[tauri::command]
+pub fn mini_is_open(window: WebviewWindow) -> bool {
+    from_app(&window) && mini::is_open(window.app_handle())
+}
+
+#[tauri::command]
+pub fn mini_update(window: WebviewWindow, state: Value) {
+    if from_app(&window) {
+        mini::update(window.app_handle(), &state);
+    }
+}
+
+/// From the miniplayer's own page, which is bundled in the app, and from nowhere else.
+#[tauri::command]
+pub fn mini_command(window: WebviewWindow, command: String, seconds: Option<f64>) {
+    if window.label() == mini::LABEL && window.url().is_ok_and(|url| window::is_bundled(&url)) {
+        mini::command(window.app_handle(), &window, &command, seconds);
+    }
 }

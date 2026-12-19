@@ -32,6 +32,14 @@
       forceCloseApp: () => send('force_close_app'),
       reload: () => send('reload'),
       setActivity: (activity) => send('set_activity', { activity: activity ?? null }),
+      // The miniplayer: a small window on top of the others. The page opens it and sends it what to show; its buttons come back
+      // as events on the page ('harmony-command', 'harmony-seek'), and 'harmony-mini-closed' says it was closed.
+      miniPlayer: Object.freeze({
+        open: () => invoke('mini_open'),
+        close: () => send('mini_close'),
+        isOpen: () => invoke('mini_is_open'),
+        update: (state) => send('mini_update', { state })
+      }),
       // Only the titlebar uses this one.
       startDragging: () => send('start_dragging'),
       // The Google account. The session stays in the app: the page can sign in, sign out and make a few requests as it.

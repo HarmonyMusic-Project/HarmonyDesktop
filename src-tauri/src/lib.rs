@@ -3,6 +3,7 @@ mod audio;
 mod commands;
 mod deep_link;
 mod downloads;
+mod mini;
 mod rpc;
 mod tray;
 mod updater;
@@ -76,6 +77,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .manage(AppState::default())
+        .manage(mini::MiniState::default())
         .plugin(logging())
         // A second launch (or a click on the app in the dock) brings the hidden window back.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::show_main(app)))
@@ -100,6 +102,11 @@ pub fn run() {
             commands::account_sign_in,
             commands::account_sign_out,
             commands::account_ask,
+            commands::mini_open,
+            commands::mini_close,
+            commands::mini_is_open,
+            commands::mini_update,
+            commands::mini_command,
         ])
         .setup(|app| {
             log::info!("Harmony {} starting on {}", app.package_info().version, std::env::consts::OS);
