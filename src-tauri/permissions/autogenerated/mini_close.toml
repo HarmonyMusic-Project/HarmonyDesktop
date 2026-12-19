@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mini-close"
+description = "Enables the mini_close command without any pre-configured scope."
+commands.allow = ["mini_close"]
+
+[[permission]]
+identifier = "deny-mini-close"
+description = "Denies the mini_close command without any pre-configured scope."
+commands.deny = ["mini_close"]

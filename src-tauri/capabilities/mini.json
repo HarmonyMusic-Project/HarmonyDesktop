@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "mini-player",
+  "description": "The miniplayer window, a page bundled in the app.",
+  "windows": ["mini"],
+  "permissions": ["allow-mini-command"]
+}

@@ -12,6 +12,11 @@ const COMMANDS: &[&str] = &[
     "account_sign_in",
     "account_sign_out",
     "account_ask",
+    "mini_open",
+    "mini_close",
+    "mini_is_open",
+    "mini_update",
+    "mini_command",
 ];
 
 fn main() {
