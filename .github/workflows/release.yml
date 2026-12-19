@@ -21,7 +21,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-24.04, windows-latest ]
+        include:
+        - os: ubuntu-24.04
+          feed: linux
+        - os: windows-latest
+          feed: windows
 
     steps:
     - name: 'Check out'
@@ -30,17 +34,53 @@ jobs:
     - name: 'Setup bun'
       uses: oven-sh/setup-bun@v2
 
+    - name: 'Setup Rust'
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: 'Cache Rust builds'
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: |
+          src-tauri
+          native/signin
+
     - name: 'Install dependencies'
       run: bun install --frozen-lockfile
 
-    - name: 'Install what the Google sign-in helper needs'
+    - name: 'Install what the app and the Google sign-in helper need'
       if: runner.os == 'Linux'
-      run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev
+      run: >
+        sudo apt-get update && sudo apt-get install -y
+        libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libayatana-appindicator3-dev
+        librsvg2-dev libssl-dev patchelf rpm
 
-    - name: 'Build the Google sign-in helper'
-      run: cargo build --release --manifest-path native/signin/Cargo.toml
+    - name: 'Build the Google sign-in helper (the sidecar)'
+      run: bun src-tauri/scripts/prepare-sidecar.mjs
 
-    - name: 'Release'
-      run: bun run release
+    - name: 'Build and publish the release'
+      uses: tauri-apps/tauri-action@v0
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Signs the update packages. Made with `tauri signer generate`; the public half is in tauri.conf.json.
+        TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      with:
+        projectPath: src-tauri
+        tagName: v__VERSION__
+        releaseName: 'Harmony __VERSION__'
+        releaseDraft: false
+        prerelease: false
+        # Writes latest.json, which the app's updater reads.
+        uploadUpdaterJson: true
+        updaterJsonPreferNsis: true
+
+    # Harmony 2 (Electron) only knows latest.yml / latest-linux.yml: this carries those users over to this build.
+    - name: 'Publish the feed that Harmony 2 reads'
+      shell: bash
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+        mkdir -p feed
+        node src-tauri/scripts/electron-feed.mjs ${{ matrix.feed }} src-tauri/target/release/bundle feed
+        gh release upload "v$VERSION" feed/* --clobber

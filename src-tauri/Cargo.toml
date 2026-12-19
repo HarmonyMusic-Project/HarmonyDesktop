@@ -1,0 +1,63 @@
+[package]
+name = "harmony-desktop"
+version = "3.0.0"
+edition = "2021"
+description = "Harmony Desktop App"
+authors = ["tnfAngel"]
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "harmony_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-log = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-window-state = "2"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "cookies"] }
+tokio = { version = "1", features = ["fs", "io-util", "sync", "process", "time"] }
+cookie = "0.18"
+cookie_store = { version = "0.21", default-features = false, features = ["serde_json"] }
+regex = "1"
+sha1 = "0.10"
+aes-gcm = "0.10"
+base64 = "0.22"
+rand = "0.8"
+keyring = { version = "3", default-features = false }
+tauri-plugin-updater = "2"
+
+# The session key lives in the operating system's own secret store.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["async-secret-service", "tokio", "crypto-rust"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[features]
+# Without it the app would look for a dev server instead of using its bundled pages.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

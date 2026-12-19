@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local-pages",
+  "description": "The pages bundled in the app (the error page).",
+  "windows": ["main"],
+  "permissions": ["allow-minimize-window", "allow-maximize-window", "allow-close-window", "allow-start-dragging", "allow-page-ready", "allow-reload"]
+}
