@@ -135,6 +135,16 @@ pub fn command(app: &AppHandle, window: &WebviewWindow, command: &str, seconds: 
                 );
             }
         }
+        "volume" => {
+            if let Some(value) = seconds.filter(|v| v.is_finite()) {
+                let value = value.clamp(0.0, 1.0);
+                in_main(
+                    app,
+                    format!("window.dispatchEvent(new CustomEvent('harmony-volume', {{ detail: {{ value: {value} }} }}))"),
+                );
+            }
+        }
+        "mute" => in_main(app, "window.dispatchEvent(new CustomEvent('harmony-mute'))".to_string()),
         "show" => window::show_main(app),
         "drag" => {
             let _ = window.start_dragging();
