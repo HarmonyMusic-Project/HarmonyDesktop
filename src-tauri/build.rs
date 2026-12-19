@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "set_activity",
     "account_status",
     "account_sign_in",
+    "account_sign_in_cookies",
     "account_sign_out",
     "account_ask",
     "mini_open",

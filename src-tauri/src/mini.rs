@@ -146,6 +146,13 @@ pub fn command(app: &AppHandle, window: &WebviewWindow, command: &str, seconds: 
         }
         "mute" => in_main(app, "window.dispatchEvent(new CustomEvent('harmony-mute'))".to_string()),
         "show" => window::show_main(app),
+        // The cover opens the app, and closes it again (to the taskbar) when it is already out.
+        "toggle" => match app.get_webview_window(window::LABEL) {
+            Some(main) if main.is_visible().unwrap_or(false) && !main.is_minimized().unwrap_or(false) => {
+                let _ = main.minimize();
+            }
+            _ => window::show_main(app),
+        },
         "drag" => {
             let _ = window.start_dragging();
         }

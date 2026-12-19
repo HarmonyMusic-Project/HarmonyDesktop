@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-account-sign-in-cookies"
+description = "Enables the account_sign_in_cookies command without any pre-configured scope."
+commands.allow = ["account_sign_in_cookies"]
+
+[[permission]]
+identifier = "deny-account-sign-in-cookies"
+description = "Denies the account_sign_in_cookies command without any pre-configured scope."
+commands.deny = ["account_sign_in_cookies"]
