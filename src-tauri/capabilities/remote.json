@@ -17,6 +17,10 @@
     "allow-account-status",
     "allow-account-sign-in",
     "allow-account-sign-out",
-    "allow-account-ask"
+    "allow-account-ask",
+    "allow-mini-open",
+    "allow-mini-close",
+    "allow-mini-is-open",
+    "allow-mini-update"
   ]
 }
