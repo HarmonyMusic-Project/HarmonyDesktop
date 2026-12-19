@@ -136,10 +136,113 @@ export function authorization(cookies: { name: string; value: string }[], now = 
 }
 
 /** The only requests the page may make. Anything else is refused, so the session can't be used for more. */
+export type PlaylistAction =
+	| { action: 'ACTION_ADD_VIDEO'; addedVideoId: string }
+	| { action: 'ACTION_REMOVE_VIDEO'; removedVideoId: string; setVideoId: string }
+	| { action: 'ACTION_MOVE_VIDEO_BEFORE'; setVideoId: string; movedSetVideoIdSuccessor?: string }
+	| { action: 'ACTION_SET_PLAYLIST_NAME'; playlistName: string }
+	| { action: 'ACTION_SET_PLAYLIST_DESCRIPTION'; playlistDescription: string }
+	| { action: 'ACTION_SET_PLAYLIST_PRIVACY'; playlistPrivacy: 'PUBLIC' | 'UNLISTED' | 'PRIVATE' };
+
 export type AccountCall =
 	| { type: 'browse'; browseId: string; params?: string }
 	| { type: 'continuation'; token: string }
-	| { type: 'accountMenu' };
+	| { type: 'accountMenu' }
+	// What the account does with a song, an album, a playlist or an artist. Each is one request of the kind YouTube Music's
+	// own page makes for the same button.
+	| { type: 'next'; videoId: string }
+	| { type: 'rate'; videoId: string; rating: 'LIKE' | 'DISLIKE' | 'INDIFFERENT' }
+	| { type: 'save'; playlistId: string; saved: boolean }
+	| { type: 'subscribe'; channelId: string; subscribed: boolean }
+	| { type: 'playlists'; videoIds: string[] }
+	| { type: 'editPlaylist'; playlistId: string; actions: PlaylistAction[] }
+	| { type: 'createPlaylist'; title: string; videoIds?: string[] }
+	| { type: 'deletePlaylist'; playlistId: string }
+	// A song has been played: adds it to the account's history, as YouTube Music's own player does.
+	| { type: 'playReport'; videoId: string };
+
+/** What this version of the account bridge can be asked, so a page can tell an older app from this one. */
+export const ACCOUNT_FEATURES = ['rate', 'library', 'subscribe', 'playlists', 'history'] as const;
+
+const VIDEO_ID = /^[\w-]{11}$/;
+const PLAYLIST_ID = /^[\w-]{2,80}$/;
+const CHANNEL_ID = /^UC[\w-]{22}$/;
+/** What a playlist's entry is called (its place in the playlist, not the song). */
+const ENTRY_ID = /^[\w-]{1,80}$/;
+const MAX_VIDEOS = 50;
+
+const text = (value: unknown, max: number) =>
+	typeof value === 'string' && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value) ? value : null;
+
+function videoIds(value: unknown): string[] | null {
+	if (!Array.isArray(value) || value.length === 0 || value.length > MAX_VIDEOS) return null;
+	return value.every((id) => typeof id === 'string' && VIDEO_ID.test(id)) ? (value as string[]) : null;
+}
+
+/** What the page may send in an action, none of it trusted. */
+type Raw = {
+	action?: unknown;
+	addedVideoId?: unknown;
+	removedVideoId?: unknown;
+	setVideoId?: unknown;
+	movedSetVideoIdSuccessor?: unknown;
+	playlistName?: unknown;
+	playlistDescription?: unknown;
+	playlistPrivacy?: unknown;
+};
+
+/** Each action is rebuilt from the fields it is allowed to have, so nothing else the page sent is passed on. */
+function playlistActions(value: unknown): Record<string, unknown>[] | null {
+	if (!Array.isArray(value) || value.length === 0 || value.length > MAX_VIDEOS) return null;
+	const out: Record<string, unknown>[] = [];
+	for (const entry of value as Raw[]) {
+		if (!entry || typeof entry !== 'object') return null;
+		switch (entry.action) {
+			case 'ACTION_ADD_VIDEO':
+				if (typeof entry.addedVideoId !== 'string' || !VIDEO_ID.test(entry.addedVideoId)) return null;
+				out.push({ action: entry.action, addedVideoId: entry.addedVideoId });
+				break;
+			case 'ACTION_REMOVE_VIDEO':
+				if (typeof entry.removedVideoId !== 'string' || !VIDEO_ID.test(entry.removedVideoId)) return null;
+				if (typeof entry.setVideoId !== 'string' || !ENTRY_ID.test(entry.setVideoId)) return null;
+				out.push({ action: entry.action, removedVideoId: entry.removedVideoId, setVideoId: entry.setVideoId });
+				break;
+			case 'ACTION_MOVE_VIDEO_BEFORE': {
+				if (typeof entry.setVideoId !== 'string' || !ENTRY_ID.test(entry.setVideoId)) return null;
+				const action: Record<string, unknown> = { action: entry.action, setVideoId: entry.setVideoId };
+				if (entry.movedSetVideoIdSuccessor !== undefined) {
+					if (
+						typeof entry.movedSetVideoIdSuccessor !== 'string' ||
+						!ENTRY_ID.test(entry.movedSetVideoIdSuccessor)
+					)
+						return null;
+					action['movedSetVideoIdSuccessor'] = entry.movedSetVideoIdSuccessor;
+				}
+				out.push(action);
+				break;
+			}
+			case 'ACTION_SET_PLAYLIST_NAME': {
+				const name = text(entry.playlistName, 150)?.trim();
+				if (!name) return null;
+				out.push({ action: entry.action, playlistName: name });
+				break;
+			}
+			case 'ACTION_SET_PLAYLIST_DESCRIPTION': {
+				const description = text(entry.playlistDescription, 5000);
+				if (description === null) return null;
+				out.push({ action: entry.action, playlistDescription: description.trim() });
+				break;
+			}
+			case 'ACTION_SET_PLAYLIST_PRIVACY':
+				if (!['PUBLIC', 'UNLISTED', 'PRIVATE'].includes(entry.playlistPrivacy as string)) return null;
+				out.push({ action: entry.action, playlistPrivacy: entry.playlistPrivacy });
+				break;
+			default:
+				return null;
+		}
+	}
+	return out;
+}
 
 const BROWSE_ID =
 	/^(?:FEmusic_[\w]{1,60}|VL[\w-]{1,60}|UC[\w-]{1,60}|MPRE[\w-]{1,60}|MPLA[\w-]{1,60}|MPSP[\w-]{1,60})$/;
@@ -164,6 +267,65 @@ function endpointFor(call: AccountCall): { path: string; query: string; body: Re
 		}
 		case 'accountMenu':
 			return { path: 'account/account_menu', query: '', body: {} };
+		case 'next':
+			if (typeof call.videoId !== 'string' || !VIDEO_ID.test(call.videoId)) return null;
+			return { path: 'next', query: '', body: { videoId: call.videoId } };
+		case 'rate': {
+			if (typeof call.videoId !== 'string' || !VIDEO_ID.test(call.videoId)) return null;
+			const path = { LIKE: 'like/like', DISLIKE: 'like/dislike', INDIFFERENT: 'like/removelike' }[
+				call.rating as string
+			];
+			if (!path) return null;
+			return { path, query: '', body: { target: { videoId: call.videoId } } };
+		}
+		case 'save':
+			if (
+				typeof call.playlistId !== 'string' ||
+				!PLAYLIST_ID.test(call.playlistId) ||
+				typeof call.saved !== 'boolean'
+			)
+				return null;
+			return {
+				path: call.saved ? 'like/like' : 'like/removelike',
+				query: '',
+				body: { target: { playlistId: call.playlistId } }
+			};
+		case 'subscribe':
+			if (
+				typeof call.channelId !== 'string' ||
+				!CHANNEL_ID.test(call.channelId) ||
+				typeof call.subscribed !== 'boolean'
+			)
+				return null;
+			return {
+				path: call.subscribed ? 'subscription/subscribe' : 'subscription/unsubscribe',
+				query: '',
+				body: { channelIds: [call.channelId] }
+			};
+		case 'playlists': {
+			const ids = videoIds(call.videoIds);
+			return ids ? { path: 'playlist/get_add_to_playlist', query: '', body: { videoIds: ids } } : null;
+		}
+		case 'editPlaylist': {
+			const actions = playlistActions(call.actions);
+			if (typeof call.playlistId !== 'string' || !PLAYLIST_ID.test(call.playlistId) || !actions) return null;
+			return { path: 'browse/edit_playlist', query: '', body: { playlistId: call.playlistId, actions } };
+		}
+		case 'createPlaylist': {
+			const title = text(call.title, 150)?.trim();
+			if (!title) return null;
+			const ids = call.videoIds === undefined ? [] : videoIds(call.videoIds);
+			if (!ids) return null;
+			return {
+				path: 'playlist/create',
+				query: '',
+				// Private to begin with, as Lily makes them: what the account shares is its own to decide.
+				body: { title, privacyStatus: 'PRIVATE', ...(ids.length > 0 ? { videoIds: ids } : {}) }
+			};
+		}
+		case 'deletePlaylist':
+			if (typeof call.playlistId !== 'string' || !PLAYLIST_ID.test(call.playlistId)) return null;
+			return { path: 'playlist/delete', query: '', body: { playlistId: call.playlistId } };
 		default:
 			return null;
 	}
@@ -174,6 +336,7 @@ export type AccountAnswer =
 	| { ok: false; reason: 'signed-out' | 'refused' | 'failed'; status?: number };
 
 export async function ask(call: AccountCall): Promise<AccountAnswer> {
+	if (call && typeof call === 'object' && call.type === 'playReport') return reportPlay(call.videoId);
 	const endpoint = endpointFor(call);
 	if (!endpoint) return { ok: false, reason: 'refused' };
 
@@ -226,6 +389,76 @@ export async function ask(call: AccountCall): Promise<AccountAnswer> {
 		return { ok: true, json };
 	} catch (error) {
 		log.warn('The account request failed:', error instanceof Error ? error.message : error);
+		return { ok: false, reason: 'failed' };
+	}
+}
+
+// ─── History ────────────────────────────────────────────────────────────────────────────────────
+
+/** A random nonce naming one play, as YouTube's player makes (16 characters of the URL-safe alphabet). */
+const playNonce = () => {
+	const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+	return Array.from({ length: 16 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+};
+
+/**
+ * Adds a song to the account's YouTube history the way YouTube Music's player does: the account's player answer for the song
+ * carries a stats address, which is then requested with the session. Nothing else of the answer (the streams) is used.
+ */
+async function reportPlay(videoId: unknown): Promise<AccountAnswer> {
+	if (typeof videoId !== 'string' || !VIDEO_ID.test(videoId)) return { ok: false, reason: 'refused' };
+	const cookies = await sessionCookies();
+	const auth = authorization(cookies);
+	if (!auth) return { ok: false, reason: 'signed-out' };
+
+	try {
+		const headers = {
+			'content-type': 'application/json',
+			'user-agent': API_USER_AGENT,
+			authorization: auth,
+			'x-goog-authuser': '0',
+			'x-origin': MUSIC,
+			origin: MUSIC,
+			referer: `${MUSIC}/`
+		};
+		const response = await accountSession().fetch(`${MUSIC}/youtubei/v1/player?prettyPrint=false`, {
+			method: 'POST',
+			headers,
+			body: JSON.stringify({
+				context: {
+					client: { clientName: 'WEB_REMIX', clientVersion: await currentVersion(), hl: 'en', gl: 'US' }
+				},
+				videoId
+			}),
+			signal: AbortSignal.timeout(20_000)
+		});
+		if (response.status === 401 || response.status === 403)
+			return { ok: false, reason: 'signed-out', status: response.status };
+		if (!response.ok) return { ok: false, reason: 'failed', status: response.status };
+
+		const json = (await response.json()) as { playbackTracking?: { videostatsPlaybackUrl?: { baseUrl?: string } } };
+		const base = json.playbackTracking?.videostatsPlaybackUrl?.baseUrl;
+		if (!base) return { ok: false, reason: 'failed' };
+
+		const url = new URL(base);
+		// The session goes only to YouTube itself.
+		if (url.protocol !== 'https:' || !/(^|\.)youtube\.com$/.test(url.hostname))
+			return { ok: false, reason: 'refused' };
+		url.searchParams.set('ver', '2');
+		url.searchParams.set('c', 'WEB_REMIX');
+		url.searchParams.set('cpn', playNonce());
+
+		const ping = await accountSession().fetch(url.toString(), {
+			headers: { 'user-agent': API_USER_AGENT, origin: MUSIC, referer: `${MUSIC}/` },
+			signal: AbortSignal.timeout(15_000)
+		});
+		if (!ping.ok) {
+			log.warn(`YouTube's stats address answered a play with ${ping.status}`);
+			return { ok: false, reason: 'failed', status: ping.status };
+		}
+		return { ok: true, json: { reported: true } };
+	} catch (error) {
+		log.warn('Reporting a play failed:', error instanceof Error ? error.message : error);
 		return { ok: false, reason: 'failed' };
 	}
 }

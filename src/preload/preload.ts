@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('api', {
 		status: () => ipcRenderer.invoke('account:status'),
 		signIn: () => ipcRenderer.invoke('account:sign-in'),
 		signOut: () => ipcRenderer.invoke('account:sign-out'),
-		ask: (call: unknown) => ipcRenderer.invoke('account:ask', call)
+		ask: (call: unknown) => ipcRenderer.invoke('account:ask', call),
+		// What this version can be asked besides the feeds, so a page can tell it from an older one.
+		features: ['rate', 'library', 'subscribe', 'playlists', 'history']
 	}
 });
