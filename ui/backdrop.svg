@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4852 5922" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- Regions cover the whole canvas plus room for the blur, so no blob is cut off into a rectangle. -->
+    <filter id="b1" filterUnits="userSpaceOnUse" x="-3000" y="-3000" width="10852" height="11922"><feGaussianBlur stdDeviation="679.646"/></filter>
+    <filter id="b2" filterUnits="userSpaceOnUse" x="-3000" y="-3000" width="10852" height="11922"><feGaussianBlur stdDeviation="453.097"/></filter>
+  </defs>
+  <rect width="4852" height="5922" fill="#121212"/>
+  <g filter="url(#b1)">
+    <ellipse cx="2248.53" cy="1988.87" rx="856.255" ry="628.819" transform="rotate(0.675 2248.53 1988.87)" fill="#FF0067"/>
+    <ellipse cx="2101.68" cy="3142.41" rx="407.424" ry="299.205" transform="rotate(0.675 2101.68 3142.41)" fill="#8877FF"/>
+    <ellipse cx="2248.14" cy="3829.76" rx="945.841" ry="655.858" transform="rotate(28.487 2248.14 3829.76)" fill="#8877FF"/>
+  </g>
+  <g filter="url(#b2)">
+    <ellipse cx="3520.14" cy="3724.23" rx="424.779" ry="645.664" fill="#FF0000"/>
+    <ellipse cx="3048.92" cy="3741.22" rx="424.779" ry="304.708" fill="#FF0067"/>
+  </g>
+</svg>

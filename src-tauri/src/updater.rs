@@ -77,7 +77,7 @@ fn open_updater(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .resizable(false)
         .center()
-        .background_color(Color(0x64, 0x14, 0x36, 255))
+        .background_color(Color(0x12, 0x12, 0x12, 255))
         .build()?;
     Ok(())
 }
