@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-opened-files-pick"
+description = "Enables the opened_files_pick command without any pre-configured scope."
+commands.allow = ["opened_files_pick"]
+
+[[permission]]
+identifier = "deny-opened-files-pick"
+description = "Denies the opened_files_pick command without any pre-configured scope."
+commands.deny = ["opened_files_pick"]

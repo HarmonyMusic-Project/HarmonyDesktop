@@ -59,17 +59,82 @@ pub fn from_args(args: &[String], cwd: Option<&Path>) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Gives each path a token the page can read it by.
+fn tokens_for(state: &AppState, paths: Vec<PathBuf>) -> Vec<String> {
+    let mut opened = state.opened.lock().unwrap_or_else(|e| e.into_inner());
+    paths
+        .into_iter()
+        .map(|path| {
+            opened.next += 1;
+            let token = format!("f{}", opened.next);
+            opened.known.insert(token.clone(), path);
+            token
+        })
+        .collect()
+}
+
 /// Remembers the files for the page to take.
 pub fn register(app: &AppHandle, paths: Vec<PathBuf>) {
     log::info!("Opening {} audio file(s)", paths.len());
     let state = app.state::<AppState>();
-    let mut opened = state.opened.lock().unwrap_or_else(|e| e.into_inner());
-    for path in paths {
-        opened.next += 1;
-        let token = format!("f{}", opened.next);
-        opened.known.insert(token.clone(), path);
-        opened.waiting.push(token);
+    let tokens = tokens_for(&state, paths);
+    state.opened.lock().unwrap_or_else(|e| e.into_inner()).waiting.extend(tokens);
+}
+
+/// How many files one folder gives, and how deep it is looked into.
+const MAX_FOLDER_FILES: usize = 1000;
+const MAX_DEPTH: usize = 8;
+
+fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let mut entries: Vec<_> = read.filter_map(Result::ok).map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if out.len() >= MAX_FOLDER_FILES {
+            return;
+        }
+        if path.is_dir() {
+            if depth < MAX_DEPTH {
+                walk(&path, depth + 1, out);
+            }
+        } else if is_audio(&path) {
+            out.push(path);
+        }
     }
+}
+
+/// Asks with the system's own dialog for files, or for a folder (and takes the audio files in it): the web view's own picker
+/// would ask "upload these files to this site?" for a folder.
+pub async fn pick(app: &AppHandle, folder: bool) -> Vec<OpenedFile> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app.dialog().file();
+    if let Some(main) = app.get_webview_window(window::LABEL) {
+        dialog = dialog.set_parent(&main);
+    }
+    let chosen = tauri::async_runtime::spawn_blocking(move || {
+        if folder {
+            dialog.blocking_pick_folder().map(|f| vec![f])
+        } else {
+            dialog.add_filter("Audio and video", EXTENSIONS).blocking_pick_files()
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or_default();
+
+    let mut paths = Vec::new();
+    for item in chosen {
+        let Ok(path) = item.into_path() else { continue };
+        if folder {
+            walk(&path, 0, &mut paths);
+        } else if is_audio(&path) && path.is_file() {
+            paths.push(path);
+        }
+    }
+    let state = app.state::<AppState>();
+    let tokens = tokens_for(&state, paths);
+    describe(&state, tokens)
 }
 
 /// Files asked for while the app runs: brings the window up and tells the page.
@@ -95,8 +160,12 @@ fn notify(app: &AppHandle) {
 
 /// The files waiting for the page, once each.
 pub fn take(state: &AppState) -> Vec<OpenedFile> {
-    let mut opened = state.opened.lock().unwrap_or_else(|e| e.into_inner());
-    let tokens = std::mem::take(&mut opened.waiting);
+    let tokens = std::mem::take(&mut state.opened.lock().unwrap_or_else(|e| e.into_inner()).waiting);
+    describe(state, tokens)
+}
+
+fn describe(state: &AppState, tokens: Vec<String>) -> Vec<OpenedFile> {
+    let opened = state.opened.lock().unwrap_or_else(|e| e.into_inner());
     tokens
         .into_iter()
         .filter_map(|token| {
