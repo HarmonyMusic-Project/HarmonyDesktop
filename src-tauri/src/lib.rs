@@ -8,6 +8,8 @@ mod rpc;
 mod tray;
 mod updater;
 mod window;
+#[cfg(windows)]
+mod win_mixer;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -112,6 +114,9 @@ pub fn run() {
         .setup(|app| {
             log::info!("Harmony {} starting on {}", app.package_info().version, std::env::consts::OS);
             app.manage(rpc::Rpc::start());
+            // The volume mixer would list the webview's sound under the webview's name.
+            #[cfg(windows)]
+            win_mixer::start();
 
             // The account: its session is read from disk here, and kept fresh for as long as the app runs.
             let dir = app.path().app_data_dir()?;

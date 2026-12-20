@@ -1,6 +1,6 @@
 [package]
 name = "harmony-desktop"
-version = "3.2.0"
+version = "3.3.0"
 edition = "2021"
 description = "Harmony Desktop App"
 authors = ["tnfAngel"]
@@ -40,6 +40,16 @@ tauri-plugin-updater = "2"
 # The session key lives in the operating system's own secret store.
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+
+# Names the app's sound in the Windows volume mixer (win_mixer.rs).
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
