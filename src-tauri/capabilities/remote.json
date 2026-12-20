@@ -22,6 +22,8 @@
     "allow-mini-open",
     "allow-mini-close",
     "allow-mini-is-open",
-    "allow-mini-update"
+    "allow-mini-update",
+    "allow-opened-files-take",
+    "allow-opened-file-read"
   ]
 }

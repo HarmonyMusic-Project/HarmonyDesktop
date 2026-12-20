@@ -3,6 +3,7 @@ mod audio;
 mod commands;
 mod deep_link;
 mod downloads;
+mod files;
 mod mini;
 mod rpc;
 mod tray;
@@ -29,6 +30,8 @@ pub struct AppState {
     pub shown: AtomicBool,
     /// A session code from a `harmony://` link that started the app, until the window it is for exists.
     pub pending_session: std::sync::Mutex<Option<String>>,
+    /// Audio files the app was asked to open, until the page has taken them.
+    pub opened: std::sync::Mutex<files::Opened>,
 }
 
 /// Set on the new process when the app restarts itself, so it waits for the old one to let go of the single-instance lock.
@@ -82,7 +85,9 @@ pub fn run() {
         .manage(mini::MiniState::default())
         .plugin(logging())
         // A second launch (or a click on the app in the dock) brings the hidden window back.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::show_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            files::handle(app, files::from_args(&args, Some(std::path::Path::new(&cwd))))
+        }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
@@ -110,6 +115,8 @@ pub fn run() {
             commands::mini_is_open,
             commands::mini_update,
             commands::mini_command,
+            commands::opened_files_take,
+            commands::opened_file_read,
         ])
         .setup(|app| {
             log::info!("Harmony {} starting on {}", app.package_info().version, std::env::consts::OS);
@@ -134,6 +141,12 @@ pub fn run() {
                 if let Some(code) = urls.iter().find_map(deep_link::session_code) {
                     *app.state::<AppState>().pending_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(code);
                 }
+            }
+            // Started by an audio file: the page plays it once it is up.
+            let launch_args: Vec<String> = std::env::args().collect();
+            let launched_with = files::from_args(&launch_args, None);
+            if !launched_with.is_empty() {
+                files::register(app.handle(), launched_with);
             }
             let wants_registration = !cfg!(debug_assertions) || std::env::var_os("HARMONY_REGISTER_PROTOCOL").is_some();
             #[cfg(any(windows, target_os = "linux"))]

@@ -40,6 +40,12 @@
         isOpen: () => invoke('mini_is_open'),
         update: (state) => send('mini_update', { state })
       }),
+      // Audio files the app was asked to open (a double click on one, "Open with"): `take()` answers the ones waiting as
+      // { token, name, size, modified }, `read(token)` their bytes, and the page gets 'harmony-open-files' when more arrive.
+      openedFiles: Object.freeze({
+        take: () => invoke('opened_files_take'),
+        read: (token) => invoke('opened_file_read', { token })
+      }),
       // Only the titlebar uses this one.
       startDragging: () => send('start_dragging'),
       // The Google account. The session stays in the app: the page can sign in, sign out and make a few requests as it.

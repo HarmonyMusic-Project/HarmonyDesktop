@@ -18,6 +18,8 @@ const COMMANDS: &[&str] = &[
     "mini_is_open",
     "mini_update",
     "mini_command",
+    "opened_files_take",
+    "opened_file_read",
 ];
 
 fn main() {
