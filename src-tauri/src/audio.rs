@@ -23,6 +23,18 @@ use tokio::sync::OnceCell;
 pub const BASE: &str = "http://harmony-audio.localhost";
 #[cfg(not(windows))]
 pub const BASE: &str = "harmony-audio://localhost";
+
+/// Where the page finds the songs. Linux has its own address (see `start_local_server`), the others use `BASE`.
+pub fn base() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        LOCAL_BASE.get().cloned().unwrap_or_else(|| SERVER.to_owned())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        BASE.to_owned()
+    }
+}
 pub const SCHEME: &str = "harmony-audio";
 
 pub const SERVER: &str = "https://harmony-streaming.tnfangel.com";
@@ -277,7 +289,9 @@ pub fn video_id(path: &str) -> Option<&str> {
 
 /// Whether a link is one of this module's (or the server's) song addresses: a download.
 pub fn is_stream_url(url: &Url) -> bool {
-    let ours = url.scheme() == SCHEME || url.host_str() == Some("harmony-audio.localhost");
+    let ours = url.scheme() == SCHEME
+        || url.host_str() == Some("harmony-audio.localhost")
+        || (cfg!(target_os = "linux") && url.host_str() == Some("127.0.0.1"));
     (ours || url.as_str().starts_with(&format!("{SERVER}/stream/"))) && url.path().starts_with("/stream/")
 }
 
@@ -378,6 +392,88 @@ fn answer(wanted: &Wanted, upstream: Upstream) -> Response<Vec<u8>> {
         builder = builder.header(header::CONTENT_RANGE, range);
     }
     builder.body(body).expect("response")
+}
+
+#[cfg(target_os = "linux")]
+static LOCAL_BASE: OnceLock<String> = OnceLock::new();
+
+/// WebKitGTK can't play media from a custom scheme (it fails with "unable to load media" before asking for anything), but it
+/// plays from plain http. So on Linux the same answers are served on a port of this machine only, and the page is pointed there.
+/// Must run before the window is made, so the page gets the address.
+#[cfg(target_os = "linux")]
+pub fn start_local_server() {
+    let listener = match std::net::TcpListener::bind(("127.0.0.1", 0)) {
+        Ok(listener) => listener,
+        Err(error) => return log::error!("Could not open the local audio port: {error}"),
+    };
+    let Ok(port) = listener.local_addr().map(|a| a.port()) else { return };
+    if listener.set_nonblocking(true).is_err() {
+        return;
+    }
+    let _ = LOCAL_BASE.set(format!("http://127.0.0.1:{port}"));
+    log::info!("Audio is served on 127.0.0.1:{port}");
+    tauri::async_runtime::spawn(async move {
+        let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
+        loop {
+            let Ok((stream, _)) = listener.accept().await else { continue };
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = serve_connection(stream).await {
+                    log::debug!("Audio connection: {error}");
+                }
+            });
+        }
+    });
+}
+
+/// One request, one answer, then the connection closes.
+#[cfg(target_os = "linux")]
+async fn serve_connection(mut stream: tokio::net::TcpStream) -> std::io::Result<()> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut head = Vec::new();
+    let mut chunk = [0u8; 2048];
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        let read = stream.read(&mut chunk).await?;
+        if read == 0 || head.len() > 16 * 1024 {
+            return Ok(());
+        }
+        head.extend_from_slice(&chunk[..read]);
+    }
+
+    let text = String::from_utf8_lossy(&head).into_owned();
+    let mut lines = text.split("\r\n");
+    let mut first = lines.next().unwrap_or_default().split(' ');
+    let (method, target) = (first.next().unwrap_or_default(), first.next().unwrap_or("/"));
+    let range = lines
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("range"))
+        .map(|(_, value)| value.trim().to_owned());
+
+    let mut builder = Request::builder().method(method).uri(format!("http://127.0.0.1{target}"));
+    if let Some(range) = range {
+        builder = builder.header(header::RANGE, range);
+    }
+    let response = match builder.body(Vec::new()) {
+        Ok(request) => respond(request).await,
+        Err(_) => plain(400, "Bad request"),
+    };
+
+    let (parts, body) = response.into_parts();
+    let mut out = format!("HTTP/1.1 {} {}\r\n", parts.status.as_u16(), parts.status.canonical_reason().unwrap_or(""));
+    for (name, value) in &parts.headers {
+        if let Ok(value) = value.to_str() {
+            out.push_str(&format!("{name}: {value}\r\n"));
+        }
+    }
+    if !parts.headers.contains_key(header::CONTENT_LENGTH) {
+        out.push_str("content-length: 0\r\n");
+    }
+    out.push_str("connection: close\r\n\r\n");
+    stream.write_all(out.as_bytes()).await?;
+    if method != "HEAD" {
+        stream.write_all(&body).await?;
+    }
+    stream.shutdown().await
 }
 
 /// Answers a request for the scheme.
