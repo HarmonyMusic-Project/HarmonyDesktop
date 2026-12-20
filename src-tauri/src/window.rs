@@ -91,7 +91,7 @@ pub fn create_main(app: &AppHandle) -> tauri::Result<()> {
         // Shown once a page is up, so it doesn't flash an empty window first.
         .visible(false)
         .background_color(Color(0, 0, 0, 255))
-        .initialization_script(API_SCRIPT.replace("__AUDIO_BASE__", crate::audio::BASE))
+        .initialization_script(API_SCRIPT.replace("__AUDIO_BASE__", &crate::audio::base()))
         .initialization_script(TITLEBAR_SCRIPT)
         .initialization_script(NO_CONTEXT_MENU_SCRIPT)
         .on_new_window({

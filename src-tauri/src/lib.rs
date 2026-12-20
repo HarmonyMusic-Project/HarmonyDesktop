@@ -145,6 +145,9 @@ pub fn run() {
             #[cfg(not(any(windows, target_os = "linux")))]
             let _ = wants_registration;
 
+            #[cfg(target_os = "linux")]
+            audio::start_local_server();
+
             tray::create(app.handle());
             window::create_main(app.handle())?;
             updater::check_on_start(app.handle());
