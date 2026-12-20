@@ -86,6 +86,8 @@ pub fn create_main(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1600.0, 800.0)
         .min_inner_size(350.0, 450.0)
         .decorations(false)
+        // Lets the page take files dropped on the window (to play them); Tauri's own handler would swallow them on Windows.
+        .disable_drag_drop_handler()
         // Shown once a page is up, so it doesn't flash an empty window first.
         .visible(false)
         .background_color(Color(0, 0, 0, 255))
