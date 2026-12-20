@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "mini_command",
     "opened_files_take",
     "opened_files_pick",
+    "opened_file_reopen",
     "opened_file_read",
 ];
 

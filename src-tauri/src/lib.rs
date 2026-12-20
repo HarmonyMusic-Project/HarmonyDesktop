@@ -117,6 +117,7 @@ pub fn run() {
             commands::mini_command,
             commands::opened_files_take,
             commands::opened_files_pick,
+            commands::opened_file_reopen,
             commands::opened_file_read,
         ])
         .setup(|app| {

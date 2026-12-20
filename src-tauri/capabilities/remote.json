@@ -25,6 +25,7 @@
     "allow-mini-update",
     "allow-opened-files-take",
     "allow-opened-files-pick",
+    "allow-opened-file-reopen",
     "allow-opened-file-read"
   ]
 }

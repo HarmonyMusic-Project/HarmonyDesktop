@@ -35,6 +35,8 @@ pub struct OpenedFile {
     size: u64,
     /// Milliseconds since 1970, like `File.lastModified`: together with the name and size it names the song.
     modified: u64,
+    /// Where it is, for the page to keep so it can be opened again later (`reopen` only agrees to paths chosen here before).
+    path: String,
 }
 
 fn is_audio(path: &Path) -> bool {
@@ -73,9 +75,53 @@ fn tokens_for(state: &AppState, paths: Vec<PathBuf>) -> Vec<String> {
         .collect()
 }
 
+/// The paths the person has chosen or opened with the app, kept between runs: the only ones a page can ask to read again.
+const KNOWN_FILE: &str = "opened-files.json";
+const KEEP_KNOWN: usize = 500;
+
+fn known_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join(KNOWN_FILE))
+}
+
+fn known_paths(app: &AppHandle) -> Vec<String> {
+    known_file(app)
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn remember_paths(app: &AppHandle, paths: &[PathBuf]) {
+    let (Some(file), false) = (known_file(app), paths.is_empty()) else { return };
+    let mut known = known_paths(app);
+    for path in paths {
+        let path = path.to_string_lossy().into_owned();
+        known.retain(|k| *k != path);
+        known.push(path);
+    }
+    let start = known.len().saturating_sub(KEEP_KNOWN);
+    let result = file
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&file, serde_json::to_string(&known[start..]).unwrap_or_default()));
+    if let Err(error) = result {
+        log::warn!("Could not save the opened files: {error}");
+    }
+}
+
+/// A file chosen before, by its path, if it is still there.
+pub fn reopen(app: &AppHandle, path: &str) -> Option<OpenedFile> {
+    if !known_paths(app).iter().any(|known| known == path) {
+        return None;
+    }
+    let state = app.state::<AppState>();
+    let tokens = tokens_for(&state, vec![PathBuf::from(path)]);
+    describe(&state, tokens).into_iter().next()
+}
+
 /// Remembers the files for the page to take.
 pub fn register(app: &AppHandle, paths: Vec<PathBuf>) {
     log::info!("Opening {} audio file(s)", paths.len());
+    remember_paths(app, &paths);
     let state = app.state::<AppState>();
     let tokens = tokens_for(&state, paths);
     state.opened.lock().unwrap_or_else(|e| e.into_inner()).waiting.extend(tokens);
@@ -132,6 +178,7 @@ pub async fn pick(app: &AppHandle, folder: bool) -> Vec<OpenedFile> {
             paths.push(path);
         }
     }
+    remember_paths(app, &paths);
     let state = app.state::<AppState>();
     let tokens = tokens_for(&state, paths);
     describe(&state, tokens)
@@ -173,7 +220,7 @@ fn describe(state: &AppState, tokens: Vec<String>) -> Vec<OpenedFile> {
             let meta = std::fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= MAX_BYTES)?;
             let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
             let name = path.file_name()?.to_string_lossy().into_owned();
-            Some(OpenedFile { token, name, size: meta.len(), modified })
+            Some(OpenedFile { token, name, size: meta.len(), modified, path: path.to_string_lossy().into_owned() })
         })
         .collect()
 }

@@ -186,6 +186,12 @@ pub async fn opened_files_pick(window: WebviewWindow, folder: bool) -> Vec<crate
     if from_app(&window) { crate::files::pick(window.app_handle(), folder).await } else { Vec::new() }
 }
 
+/// A file chosen before, by the path the page kept: only paths chosen through the app are answered.
+#[tauri::command]
+pub fn opened_file_reopen(window: WebviewWindow, path: String) -> Option<crate::files::OpenedFile> {
+    if from_app(&window) { crate::files::reopen(window.app_handle(), &path) } else { None }
+}
+
 /// One file's bytes, by the token `opened_files_take` gave.
 #[tauri::command]
 pub async fn opened_file_read(
