@@ -1,67 +1,98 @@
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-    <link rel="icon" href="data:,">
-    <style>
-        body {
-            background-color: #641436;
-            color: #FFFFFF;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            overflow: hidden;
-            font-family: Arial, sans-serif;
-            text-align: center;
-        }
-        .bold {
-            font-weight: bold;
-        }
-        .logo {
-            width: 140px;
-            height: 140px;
-        }
-        p {
-            margin: 0;
-            color: #DFDFDF;
-            margin-bottom: 2px;
-            padding: 0;
-            font-size: 14px;
-            font-weight: normal;
-        }
-        button {
-            margin: 5px;
-            background-color: #FFFFFF10;
-            color: #DFDFDF;
-            border: none;
-            padding: 11px 20px;
-            font-weight: bold;
-            width: 320px;
-            color: white;
-            font-size: 16px;
-            cursor: pointer;
-            border-radius: 4px;
-        }
-        button:hover {
-            background-color: #FFFFFF20;
-        }
-    </style>
+<meta charset="utf-8" />
+<link rel="icon" href="data:," />
+<title>Harmony</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #121212; color: #fff;
+    font-family: 'Hanken Grotesk', system-ui, 'Segoe UI', sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; text-align: center; position: relative; isolation: isolate; }
+  .bg { position: absolute; inset: -60px; z-index: -1; background: url(icon.png) center / 360px no-repeat;
+    filter: blur(70px) saturate(1.4) brightness(.35); opacity: .7; }
+  main { max-width: 420px; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .logo { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 8px 28px #0008; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  p { margin: 0; font-size: 14px; line-height: 1.5; opacity: .75; }
+  .status { margin-top: 6px; font-size: 12px; opacity: .55; font-variant-numeric: tabular-nums; min-height: 18px; }
+  button { margin-top: 16px; font: inherit; font-weight: 700; font-size: 14px; color: #fff; background: #ffffff1f;
+    border: 1px solid #ffffff1f; border-radius: 999px; padding: 11px 32px; cursor: pointer; transition: background .15s; }
+  button:hover:not(:disabled) { background: #ffffff33; }
+  button:disabled { opacity: .5; cursor: default; }
+  #custom-titlebar { position: fixed; top: 0; left: 0; right: 0; height: 32px; display: flex; justify-content: flex-end; align-items: flex-start; z-index: 10; }
+  #custom-titlebar .controls { display: flex; }
+  #custom-titlebar button { margin: 0; width: 46px; height: 32px; padding: 0; border: 0; border-radius: 0; background: none; color: #ffffffec;
+    display: flex; align-items: center; justify-content: center; font-size: inherit; }
+  #custom-titlebar button:hover { background: #ffffff1a; }
+  #custom-titlebar button.close:hover { background: #d9494be4; }
+  #custom-titlebar svg { width: 10px; height: 10px; }
+</style>
 </head>
 <body>
-    <div>
-        <p>The application could not be loaded.</p>
-        <p class="bold">Please check your internet connection.</p>
-        <p class="bold">If this error persists, try again in a few minutes.</p>
-    </div>
-    <button id="retry-button">Retry</button>
-</body>
+<div id="custom-titlebar">
+  <div class="controls">
+    <button type="button" id="win-min" aria-label="Minimize"><svg viewBox="0 0 10 10"><line x1="0" y1="5" x2="10" y2="5" stroke="currentColor" stroke-width="1"/></svg></button>
+    <button type="button" id="win-max" aria-label="Maximize"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
+    <button type="button" id="win-close" class="close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M0 0L10 10M10 0L0 10" stroke="currentColor" stroke-width="1" fill="none"/></svg></button>
+  </div>
+</div>
+<div class="bg"></div>
+<main>
+  <img class="logo" src="icon.png" alt="" />
+  <h1 id="title">Can't reach Harmony</h1>
+  <p id="detail">Harmony couldn't be loaded. Check your internet connection and try again.</p>
+  <button id="retry" type="button">Try again</button>
+  <div class="status" id="status"></div>
+</main>
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-    const retryButton = document.getElementById('retry-button');
+  const $ = (id) => document.getElementById(id);
+  const RETRY_SECONDS = 15;
+  let countdown = RETRY_SECONDS, busy = false;
 
-    retryButton.addEventListener('click', () => {
-        window.api.reload();
-    });
-});
+  function describe() {
+    if (navigator.onLine === false) {
+      $('title').textContent = "You're offline";
+      $('detail').textContent = "Your device isn't connected to the internet. Harmony will reconnect as soon as it is.";
+    } else {
+      $('title').textContent = "Can't reach Harmony";
+      $('detail').textContent = "Harmony couldn't be loaded. It may be down for a moment, or something is blocking the connection.";
+    }
+  }
+
+  function retry() {
+    if (busy) return;
+    busy = true;
+    $('retry').disabled = true;
+    $('status').textContent = 'Connecting…';
+    try { window.api.reload(); } catch { busy = false; $('retry').disabled = false; $('status').textContent = ''; }
+    // If this page is still here, the load failed again.
+    setTimeout(() => { busy = false; countdown = RETRY_SECONDS; $('retry').disabled = false; }, 20000);
+  }
+
+  $('retry').addEventListener('click', retry);
+  window.addEventListener('online', () => { describe(); retry(); });
+  window.addEventListener('offline', describe);
+
+  setInterval(() => {
+    if (busy) return;
+    if (navigator.onLine === false) { $('status').textContent = 'Waiting for a connection…'; return; }
+    $('status').textContent = 'Retrying in ' + countdown + 's';
+    if (--countdown < 0) { countdown = RETRY_SECONDS; retry(); }
+  }, 1000);
+
+  const win = (name) => () => { try { window.api[name](); } catch (e) { console.error(name, e); } };
+  $('win-min').addEventListener('click', win('minimizeWindow'));
+  $('win-max').addEventListener('click', win('maximizeWindow'));
+  $('win-close').addEventListener('click', win('closeWindow'));
+  // The window has no frame, so the bar drags it, and a double click maximises.
+  $('custom-titlebar').addEventListener('mousedown', (event) => {
+    if (event.button !== 0 || event.target.closest('button')) return;
+    if (event.detail === 2) win('maximizeWindow')(); else win('startDragging')();
+  });
+
+  describe();
 </script>
+</body>
 </html>

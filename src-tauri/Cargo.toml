@@ -1,6 +1,6 @@
 [package]
 name = "harmony-desktop"
-version = "3.4.1"
+version = "3.4.2"
 edition = "2021"
 description = "Harmony Desktop App"
 authors = ["tnfAngel"]
