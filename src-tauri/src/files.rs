@@ -35,6 +35,8 @@ pub struct OpenedFile {
     size: u64,
     /// Milliseconds since 1970, like `File.lastModified`: together with the name and size it names the song.
     modified: u64,
+    /// Where it is, for the page to keep so it can be opened again later (`reopen` only agrees to paths chosen here before).
+    path: String,
 }
 
 fn is_audio(path: &Path) -> bool {
@@ -59,17 +61,127 @@ pub fn from_args(args: &[String], cwd: Option<&Path>) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Gives each path a token the page can read it by.
+fn tokens_for(state: &AppState, paths: Vec<PathBuf>) -> Vec<String> {
+    let mut opened = state.opened.lock().unwrap_or_else(|e| e.into_inner());
+    paths
+        .into_iter()
+        .map(|path| {
+            opened.next += 1;
+            let token = format!("f{}", opened.next);
+            opened.known.insert(token.clone(), path);
+            token
+        })
+        .collect()
+}
+
+/// The paths the person has chosen or opened with the app, kept between runs: the only ones a page can ask to read again.
+const KNOWN_FILE: &str = "opened-files.json";
+const KEEP_KNOWN: usize = 500;
+
+fn known_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join(KNOWN_FILE))
+}
+
+fn known_paths(app: &AppHandle) -> Vec<String> {
+    known_file(app)
+        .and_then(|file| std::fs::read_to_string(file).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn remember_paths(app: &AppHandle, paths: &[PathBuf]) {
+    let (Some(file), false) = (known_file(app), paths.is_empty()) else { return };
+    let mut known = known_paths(app);
+    for path in paths {
+        let path = path.to_string_lossy().into_owned();
+        known.retain(|k| *k != path);
+        known.push(path);
+    }
+    let start = known.len().saturating_sub(KEEP_KNOWN);
+    let result = file
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&file, serde_json::to_string(&known[start..]).unwrap_or_default()));
+    if let Err(error) = result {
+        log::warn!("Could not save the opened files: {error}");
+    }
+}
+
+/// A file chosen before, by its path, if it is still there.
+pub fn reopen(app: &AppHandle, path: &str) -> Option<OpenedFile> {
+    if !known_paths(app).iter().any(|known| known == path) {
+        return None;
+    }
+    let state = app.state::<AppState>();
+    let tokens = tokens_for(&state, vec![PathBuf::from(path)]);
+    describe(&state, tokens).into_iter().next()
+}
+
 /// Remembers the files for the page to take.
 pub fn register(app: &AppHandle, paths: Vec<PathBuf>) {
     log::info!("Opening {} audio file(s)", paths.len());
+    remember_paths(app, &paths);
     let state = app.state::<AppState>();
-    let mut opened = state.opened.lock().unwrap_or_else(|e| e.into_inner());
-    for path in paths {
-        opened.next += 1;
-        let token = format!("f{}", opened.next);
-        opened.known.insert(token.clone(), path);
-        opened.waiting.push(token);
+    let tokens = tokens_for(&state, paths);
+    state.opened.lock().unwrap_or_else(|e| e.into_inner()).waiting.extend(tokens);
+}
+
+/// How many files one folder gives, and how deep it is looked into.
+const MAX_FOLDER_FILES: usize = 1000;
+const MAX_DEPTH: usize = 8;
+
+fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let mut entries: Vec<_> = read.filter_map(Result::ok).map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if out.len() >= MAX_FOLDER_FILES {
+            return;
+        }
+        if path.is_dir() {
+            if depth < MAX_DEPTH {
+                walk(&path, depth + 1, out);
+            }
+        } else if is_audio(&path) {
+            out.push(path);
+        }
     }
+}
+
+/// Asks with the system's own dialog for files, or for a folder (and takes the audio files in it): the web view's own picker
+/// would ask "upload these files to this site?" for a folder.
+pub async fn pick(app: &AppHandle, folder: bool) -> Vec<OpenedFile> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut dialog = app.dialog().file();
+    if let Some(main) = app.get_webview_window(window::LABEL) {
+        dialog = dialog.set_parent(&main);
+    }
+    let chosen = tauri::async_runtime::spawn_blocking(move || {
+        if folder {
+            dialog.blocking_pick_folder().map(|f| vec![f])
+        } else {
+            dialog.add_filter("Audio and video", EXTENSIONS).blocking_pick_files()
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or_default();
+
+    let mut paths = Vec::new();
+    for item in chosen {
+        let Ok(path) = item.into_path() else { continue };
+        if folder {
+            walk(&path, 0, &mut paths);
+        } else if is_audio(&path) && path.is_file() {
+            paths.push(path);
+        }
+    }
+    remember_paths(app, &paths);
+    let state = app.state::<AppState>();
+    let tokens = tokens_for(&state, paths);
+    describe(&state, tokens)
 }
 
 /// Files asked for while the app runs: brings the window up and tells the page.
@@ -95,8 +207,12 @@ fn notify(app: &AppHandle) {
 
 /// The files waiting for the page, once each.
 pub fn take(state: &AppState) -> Vec<OpenedFile> {
-    let mut opened = state.opened.lock().unwrap_or_else(|e| e.into_inner());
-    let tokens = std::mem::take(&mut opened.waiting);
+    let tokens = std::mem::take(&mut state.opened.lock().unwrap_or_else(|e| e.into_inner()).waiting);
+    describe(state, tokens)
+}
+
+fn describe(state: &AppState, tokens: Vec<String>) -> Vec<OpenedFile> {
+    let opened = state.opened.lock().unwrap_or_else(|e| e.into_inner());
     tokens
         .into_iter()
         .filter_map(|token| {
@@ -104,7 +220,7 @@ pub fn take(state: &AppState) -> Vec<OpenedFile> {
             let meta = std::fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= MAX_BYTES)?;
             let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
             let name = path.file_name()?.to_string_lossy().into_owned();
-            Some(OpenedFile { token, name, size: meta.len(), modified })
+            Some(OpenedFile { token, name, size: meta.len(), modified, path: path.to_string_lossy().into_owned() })
         })
         .collect()
 }

@@ -1,12 +1,12 @@
 use std::sync::atomic::Ordering;
 
 use tauri::{
-    menu::{CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
+    menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager,
 };
 
-use crate::{updater, window, AppState};
+use crate::{window, AppState};
 
 /// Asks the page to play, pause or change song; the player there knows what comes next.
 fn player_command(app: &AppHandle, command: &str) {
@@ -27,8 +27,6 @@ pub fn create(app: &AppHandle) {
 
 fn try_create(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &str, label: &str| MenuItemBuilder::with_id(id, label).build(app);
-    let beta = CheckMenuItemBuilder::with_id("beta", "Get beta updates").checked(updater::beta_enabled(app)).build(app)?;
-    let beta_item = beta.clone();
     let menu = MenuBuilder::new(app)
         .item(&item("open", "Open Harmony")?)
         .item(&PredefinedMenuItem::separator(app)?)
@@ -37,7 +35,6 @@ fn try_create(app: &AppHandle) -> tauri::Result<()> {
         .item(&item("previous", "Previous")?)
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&item("reload", "Reload")?)
-        .item(&beta)
         .item(&PredefinedMenuItem::separator(app)?)
         .item(&item("restart", "Restart")?)
         .item(&item("quit", "Quit")?)
@@ -56,7 +53,6 @@ fn try_create(app: &AppHandle) -> tauri::Result<()> {
                     let _ = main.navigate(window::app_url());
                 }
             }
-            "beta" => updater::set_beta(app, beta_item.is_checked().unwrap_or(false)),
             "restart" => crate::restart(app),
             "quit" => {
                 app.state::<AppState>().quitting.store(true, Ordering::SeqCst);

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-opened-file-reopen"
+description = "Enables the opened_file_reopen command without any pre-configured scope."
+commands.allow = ["opened_file_reopen"]
+
+[[permission]]
+identifier = "deny-opened-file-reopen"
+description = "Denies the opened_file_reopen command without any pre-configured scope."
+commands.deny = ["opened_file_reopen"]

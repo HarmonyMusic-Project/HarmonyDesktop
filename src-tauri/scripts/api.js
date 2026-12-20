@@ -44,6 +44,10 @@
       // { token, name, size, modified }, `read(token)` their bytes, and the page gets 'harmony-open-files' when more arrive.
       openedFiles: Object.freeze({
         take: () => invoke('opened_files_take'),
+        // The system's own dialog for files (or, with `true`, a folder and the audio in it); answers like `take`.
+        // A file chosen before, by the `path` it came with; null if it was never chosen here or is gone.
+        reopen: (path) => invoke('opened_file_reopen', { path }),
+        pick: (folder) => invoke('opened_files_pick', { folder: !!folder }),
         read: (token) => invoke('opened_file_read', { token })
       }),
       // Only the titlebar uses this one.

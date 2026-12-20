@@ -2,57 +2,16 @@
 //! with a progress bar replaces the main window while it downloads, then the installer restarts the app. When there is
 //! none (or it can't be told), the main window stays, or comes back.
 
-use std::{fs, sync::atomic::Ordering};
+use std::sync::atomic::Ordering;
 
-use tauri::{window::Color, AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{window::Color, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::{window, AppState};
 
 const LABEL: &str = "updater";
-/// Stable releases are GitHub's "latest release". The beta one is a release of its own that each beta replaces.
-const STABLE_FEED: &str = "https://github.com/HarmonyDiscord/HarmonyDesktop/releases/latest/download/latest.json";
-const BETA_FEED: &str = "https://github.com/HarmonyDiscord/HarmonyDesktop/releases/download/beta-channel/latest.json";
-
-fn channel_file(app: &AppHandle) -> Option<std::path::PathBuf> {
-    app.path().app_data_dir().ok().map(|dir| dir.join("channel"))
-}
-
-/// Whether this install wants beta versions: chosen in the tray menu, or forced with HARMONY_CHANNEL=beta.
-pub fn beta_enabled(app: &AppHandle) -> bool {
-    if let Some(forced) = std::env::var_os("HARMONY_CHANNEL") {
-        return forced == "beta";
-    }
-    channel_file(app).and_then(|file| fs::read_to_string(file).ok()).is_some_and(|text| text.trim() == "beta")
-}
-
-pub fn set_beta(app: &AppHandle, beta: bool) {
-    let Some(file) = channel_file(app) else { return };
-    let result = if beta {
-        file.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(&file, "beta"))
-    } else {
-        fs::remove_file(&file).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
-    };
-    match result {
-        Ok(()) => log::info!("Update channel: {}", if beta { "beta" } else { "stable" }),
-        Err(error) => log::warn!("Could not save the update channel: {error}"),
-    }
-}
-
-/// The newest version on the person's channel. Beta looks at the beta feed first, then at stable, so a stable release that
-/// is newer than the last beta still reaches beta users.
+/// The newest version on GitHub's latest release.
 async fn find_update(app: &AppHandle) -> Result<Option<Update>, Box<dyn std::error::Error>> {
-    if beta_enabled(app) {
-        let beta = Url::parse(BETA_FEED)?;
-        match app.updater_builder().endpoints(vec![beta])?.build()?.check().await {
-            Ok(Some(update)) => return Ok(Some(update)),
-            Ok(None) => {}
-            // No beta has been published yet, or the feed is down: stable is still worth asking.
-            Err(error) => log::info!("The beta feed gave nothing: {error}"),
-        }
-        let stable = Url::parse(STABLE_FEED)?;
-        return Ok(app.updater_builder().endpoints(vec![stable])?.build()?.check().await?);
-    }
     Ok(app.updater()?.check().await?)
 }
 

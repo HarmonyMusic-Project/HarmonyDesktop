@@ -180,6 +180,18 @@ pub fn opened_files_take(window: WebviewWindow, state: State<'_, AppState>) -> V
     if from_app(&window) { crate::files::take(&state) } else { Vec::new() }
 }
 
+/// Asks for files or a folder with the system's dialog; answers the audio files chosen, as `opened_files_take` does.
+#[tauri::command]
+pub async fn opened_files_pick(window: WebviewWindow, folder: bool) -> Vec<crate::files::OpenedFile> {
+    if from_app(&window) { crate::files::pick(window.app_handle(), folder).await } else { Vec::new() }
+}
+
+/// A file chosen before, by the path the page kept: only paths chosen through the app are answered.
+#[tauri::command]
+pub fn opened_file_reopen(window: WebviewWindow, path: String) -> Option<crate::files::OpenedFile> {
+    if from_app(&window) { crate::files::reopen(window.app_handle(), &path) } else { None }
+}
+
 /// One file's bytes, by the token `opened_files_take` gave.
 #[tauri::command]
 pub async fn opened_file_read(
