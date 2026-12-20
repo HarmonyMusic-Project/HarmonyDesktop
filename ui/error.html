@@ -10,8 +10,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #121212; color: #fff;
     font-family: 'Hanken Grotesk', system-ui, 'Segoe UI', sans-serif; }
   body { display: flex; align-items: center; justify-content: center; text-align: center; position: relative; isolation: isolate; }
-  .bg { position: absolute; inset: -60px; z-index: -1; background: url(icon.png) center / 360px no-repeat;
-    filter: blur(70px) saturate(1.4) brightness(.35); opacity: .7; }
+  .bg { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, transparent 0%, #00000066 50%), url(backdrop.svg) center / cover no-repeat; }
   main { max-width: 420px; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .logo { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 8px 28px #0008; margin-bottom: 14px; }
   h1 { margin: 0; font-size: 22px; font-weight: 700; }
