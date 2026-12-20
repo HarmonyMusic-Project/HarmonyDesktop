@@ -172,3 +172,25 @@ pub fn mini_command(window: WebviewWindow, command: String, seconds: Option<f64>
         mini::command(window.app_handle(), &window, &command, seconds);
     }
 }
+
+// Audio files the app was asked to open (see files.rs).
+
+#[tauri::command]
+pub fn opened_files_take(window: WebviewWindow, state: State<'_, AppState>) -> Vec<crate::files::OpenedFile> {
+    if from_app(&window) { crate::files::take(&state) } else { Vec::new() }
+}
+
+/// One file's bytes, by the token `opened_files_take` gave.
+#[tauri::command]
+pub async fn opened_file_read(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    token: String,
+) -> Result<tauri::ipc::Response, String> {
+    if !from_app(&window) {
+        return Err("not allowed".into());
+    }
+    let path = crate::files::path_of(&state, &token).ok_or("unknown file")?;
+    let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
