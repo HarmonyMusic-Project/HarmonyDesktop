@@ -58,7 +58,7 @@ jobs:
       run: bun src-tauri/scripts/prepare-sidecar.mjs
 
     - name: 'Build and publish the release'
-      uses: tauri-apps/tauri-action@v0
+      uses: tauri-apps/tauri-action@v1
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # Signs the update packages. Made with `tauri signer generate`; the public half is in tauri.conf.json.
