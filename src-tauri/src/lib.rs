@@ -28,8 +28,8 @@ pub struct AppState {
     pub page_ready: AtomicBool,
     /// The main window has been shown once; it is not brought back to the front by later loads.
     pub shown: AtomicBool,
-    /// A session code from a `harmony://` link that started the app, until the window it is for exists.
-    pub pending_session: std::sync::Mutex<Option<String>>,
+    /// What a `harmony://` link that started the app asked for, until the window it is for exists.
+    pub pending_link: std::sync::Mutex<Option<deep_link::Link>>,
     /// Audio files the app was asked to open, until the page has taken them.
     pub opened: std::sync::Mutex<files::Opened>,
 }
@@ -140,8 +140,8 @@ pub fn run() {
             app.deep_link().on_open_url(move |event| deep_link::handle(&handle, &event.urls()));
             // Started by a link: the window it is for doesn't exist yet, so the code waits for it.
             if let Ok(Some(urls)) = app.deep_link().get_current() {
-                if let Some(code) = urls.iter().find_map(deep_link::session_code) {
-                    *app.state::<AppState>().pending_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(code);
+                if let Some(link) = urls.iter().find_map(deep_link::parse) {
+                    *app.state::<AppState>().pending_link.lock().unwrap_or_else(|e| e.into_inner()) = Some(link);
                 }
             }
             // Started by an audio file: the page plays it once it is up.

@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "harmony-desktop"
-version = "3.4.3"
+version = "3.5.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
