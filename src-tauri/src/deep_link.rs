@@ -1,6 +1,10 @@
-//! `harmony://join/<code>` opens a listening session in the app: the address a web page hands over when someone opens a
-//! session link (https://harmony.tnfangel.com/#<code>) in a browser while the app is installed. The app then loads the
-//! same address, so it joins the session exactly as the web page would have.
+//! The addresses a web page hands over to the app when it is installed:
+//!
+//! - `harmony://join/<code>` for a session link (https://harmony.tnfangel.com/#<code>);
+//! - `harmony://join/?song=<id>` (or `artist`, `album`, `playlist`) for a shared page. It is under `join` with no code
+//!   in its path so that versions of the app from before pages only come to the front, rather than take it for a session.
+//!
+//! The app then shows the same address the web page would have.
 
 use std::sync::atomic::Ordering;
 
@@ -30,25 +34,71 @@ pub fn session_code(url: &Url) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The app's address with a session code on the end: what the web page would have been opened at.
-pub fn url_with_code(code: &str) -> Url {
-    let mut url = window::app_url();
-    url.set_fragment(Some(code));
-    url
+/// The kinds of page the site has an address for.
+const PAGES: [&str; 4] = ["song", "artist", "album", "playlist"];
+
+/// What a `harmony://` address asks for.
+#[derive(Debug, PartialEq)]
+pub enum Link {
+    Session(String),
+    Page { kind: &'static str, id: String },
 }
 
-/// Takes the code a launch by link asked for, once.
-pub fn take_pending(app: &AppHandle) -> Option<String> {
-    app.state::<AppState>().pending_session.lock().unwrap_or_else(|e| e.into_inner()).take()
+/// Letters, digits, `-` and `_`, like every id the site puts in an address: nothing that could carry script.
+fn is_id(text: &str) -> bool {
+    (1..=200).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+pub fn parse(url: &Url) -> Option<Link> {
+    if url.scheme() != "harmony" {
+        return None;
+    }
+    let page = url.query_pairs().find_map(|(name, id)| {
+        let kind = PAGES.into_iter().find(|kind| *kind == name)?;
+        is_id(&id).then(|| Link::Page { kind, id: id.into_owned() })
+    });
+    page.or_else(|| session_code(url).map(Link::Session))
+}
+
+impl Link {
+    /// The app's address for it: what the web page would have been opened at.
+    pub fn url(&self) -> Url {
+        let mut url = window::app_url();
+        match self {
+            Link::Session(code) => url.set_fragment(Some(code)),
+            Link::Page { kind, id } => {
+                url.query_pairs_mut().append_pair(kind, id);
+            }
+        }
+        url
+    }
+
+    /// Takes the page that is up there without starting it again, so what is playing carries on. Only ids that passed
+    /// the checks above are written into the script.
+    fn script(&self) -> String {
+        match self {
+            // The page reads the session from the address when it starts, so it is started again at the new one.
+            Link::Session(code) => format!("history.replaceState(null, '', '/#{code}'); location.reload();"),
+            // The page follows the browser's back and forward, which is how it hears of this.
+            Link::Page { kind, id } => format!(
+                "history.pushState(null, '', '/?{kind}={id}' + location.hash); dispatchEvent(new PopStateEvent('popstate'));"
+            ),
+        }
+    }
+}
+
+/// Takes what a launch by link asked for, once.
+pub fn take_pending(app: &AppHandle) -> Option<Link> {
+    app.state::<AppState>().pending_link.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 /// Called with the addresses the app was asked to open, at launch or while it runs.
 pub fn handle(app: &AppHandle, urls: &[Url]) {
-    let Some(code) = urls.iter().find_map(session_code) else {
+    let Some(link) = urls.iter().find_map(parse) else {
         window::show_main(app);
         return;
     };
-    log::info!("Opening a session link");
+    log::info!("Opening a link");
 
     match app.get_webview_window(window::LABEL) {
         Some(main) => {
@@ -57,15 +107,13 @@ pub fn handle(app: &AppHandle, urls: &[Url]) {
             let _ = main.set_focus();
             let on_app = main.url().is_ok_and(|url| window::is_app_origin(&url));
             if on_app && app.state::<AppState>().page_ready.load(Ordering::SeqCst) {
-                // The page reads the session from the address when it starts, so it is started again at the new one.
-                // `code` is only letters, digits, `-` and `_`.
-                let _ = main.eval(format!("history.replaceState(null, '', '/#{code}'); location.reload();"));
-            } else if let Err(error) = main.navigate(url_with_code(&code)) {
-                log::error!("Could not open the session link: {error}");
+                let _ = main.eval(link.script());
+            } else if let Err(error) = main.navigate(link.url()) {
+                log::error!("Could not open the link: {error}");
             }
         }
         None => {
-            *app.state::<AppState>().pending_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(code);
+            *app.state::<AppState>().pending_link.lock().unwrap_or_else(|e| e.into_inner()) = Some(link);
             window::show_main(app);
         }
     }
@@ -86,6 +134,18 @@ mod tests {
         assert_eq!(code("harmony://dzr7x5cg").as_deref(), Some("dzr7x5cg"));
         assert_eq!(code("harmony://#dzr7x5cg").as_deref(), Some("dzr7x5cg"));
         assert_eq!(code("harmony://join/#dzr7x5cg").as_deref(), Some("dzr7x5cg"));
+    }
+
+    #[test]
+    fn finds_a_shared_page() {
+        let link = |s: &str| parse(&Url::parse(s).unwrap());
+        assert_eq!(link("harmony://join/?song=vwYGbqrDsow"), Some(Link::Page { kind: "song", id: "vwYGbqrDsow".into() }));
+        assert_eq!(link("harmony://join?album=MPREb_abc"), Some(Link::Page { kind: "album", id: "MPREb_abc".into() }));
+        assert_eq!(link("harmony://join/dzr7x5cg"), Some(Link::Session("dzr7x5cg".into())));
+        assert_eq!(link("harmony://join/?song=a'b"), None);
+        assert_eq!(link("harmony://join/?library=x"), None);
+        // What versions from before pages make of it: no session.
+        assert_eq!(code("harmony://join/?song=vwYGbqrDsow"), None);
     }
 
     #[test]

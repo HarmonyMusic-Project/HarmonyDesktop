@@ -79,8 +79,8 @@ pub fn create_main(app: &AppHandle) -> tauri::Result<()> {
     state.page_ready.store(false, Ordering::SeqCst);
     state.shown.store(false, Ordering::SeqCst);
 
-    // Opened by a session link: start at that session.
-    let start = crate::deep_link::take_pending(app).map_or_else(app_url, |code| crate::deep_link::url_with_code(&code));
+    // Opened by a link: start at what it asked for.
+    let start = crate::deep_link::take_pending(app).map_or_else(app_url, |link| link.url());
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(start))
         .title("Harmony Desktop App")
         .inner_size(1600.0, 800.0)
