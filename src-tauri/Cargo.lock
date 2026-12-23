@@ -1674,7 +1674,7 @@ name = "harmony-desktop"
 version = "3.5.0"
 dependencies = [
  "aes-gcm",
- "base64 0.22.1",
+ "base64 0.23.1",
  "cookie",
  "cookie_store 0.21.1",
  "keyring",
